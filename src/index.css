@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', 'Noto Sans Thai', 'Sarabun', system-ui, -apple-system, sans-serif;
+    --font-thai: 'Noto Sans Thai', 'Sarabun', 'Inter', sans-serif;
+    color-scheme: dark;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: #090d16;
+    color: #f1f5f9;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.font-thai {
+  font-family: var(--font-thai);
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+/* Ensure underlined phrases from worksheets stand out crisply without clipping Thai lower vowels */
+.thai-rich u {
+  text-decoration: underline;
+  text-decoration-color: #38bdf8;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+  color: #e0f2fe;
+  font-weight: 600;
+}
+
+/* Custom subtle scrollbars for iPad & desktop */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* 3D flip card helpers for Phase 1 flashcards */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.transform-style-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}

@@ -1,0 +1,433 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  ClipboardCheck,
+  Download,
+  FolderOpen,
+  GraduationCap,
+  KeyRound,
+  Plus,
+} from 'lucide-react';
+import { LibraryModal } from './components/LibraryModal.jsx';
+import { Phase1Learn } from './components/Phase1Learn.jsx';
+import { Phase2Quiz } from './components/Phase2Quiz.jsx';
+import { SettingsDrawer } from './components/SettingsDrawer.jsx';
+import { TutorSlideOver } from './components/TutorSlideOver.jsx';
+import { SAMPLE_DECK } from './data/sampleDeck.js';
+import { generateBonusQuestions, generateStudyDeckFromPdf } from './services/geminiApi.js';
+import {
+  exportDeckAsJson,
+  loadActiveDeckId,
+  loadApiKey,
+  loadDecks,
+  loadModel,
+  loadProgress,
+  parseImportedDeckJson,
+  saveActiveDeckId,
+  saveApiKey,
+  saveDecks,
+  saveModel,
+  saveProgress,
+} from './services/storage.js';
+
+export default function App() {
+  const [apiKey, setApiKey] = useState(() => loadApiKey());
+  const [model, setModel] = useState(() => loadModel());
+
+  const [decks, setDecks] = useState(() => {
+    const stored = loadDecks();
+    if (stored && stored.length > 0) return stored;
+    return [SAMPLE_DECK];
+  });
+
+  const [activeDeckId, setActiveDeckId] = useState(() => {
+    const savedId = loadActiveDeckId();
+    return savedId || SAMPLE_DECK.id;
+  });
+
+  const [progressMap, setProgressMap] = useState(() => loadProgress());
+
+  const [phase, setPhase] = useState('learn'); // 'learn' | 'quiz'
+  const [activeCardIndex, setActiveCardIndex] = useState(0);
+
+  // Modals / Drawers
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [isTutorOpen, setIsTutorOpen] = useState(false);
+
+  // PDF generation & bonus states
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [pdfProgressMsg, setPdfProgressMsg] = useState('');
+  const [pdfError, setPdfError] = useState('');
+
+  const [isGeneratingBonus, setIsGeneratingBonus] = useState(false);
+  const [bonusError, setBonusError] = useState('');
+
+  const [toast, setToast] = useState('');
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  useEffect(() => {
+    saveDecks(decks);
+  }, [decks]);
+
+  useEffect(() => {
+    saveActiveDeckId(activeDeckId);
+  }, [activeDeckId]);
+
+  useEffect(() => {
+    saveProgress(progressMap);
+  }, [progressMap]);
+
+  const activeDeck = useMemo(
+    () => decks.find((d) => d.id === activeDeckId) || decks[0],
+    [decks, activeDeckId]
+  );
+
+  const activeCard = activeDeck?.conceptCards?.[activeCardIndex] || null;
+  const activeProgress = progressMap[activeDeck?.id] || { masteredIds: [], mistakeIds: [] };
+
+  const handleSaveApiKey = (newKey) => {
+    const trimmed = newKey.trim();
+    setApiKey(trimmed);
+    saveApiKey(trimmed);
+  };
+
+  const handleSaveModel = (newModel) => {
+    setModel(newModel);
+    saveModel(newModel);
+  };
+
+  const handleSelectDeck = (deckId) => {
+    setActiveDeckId(deckId);
+    setActiveCardIndex(0);
+    setPhase('learn');
+    setBonusError('');
+  };
+
+  const handleUploadPdf = async (file) => {
+    setPdfError('');
+    setIsGeneratingPdf(true);
+    setPdfProgressMsg('Preparing PDF...');
+
+    try {
+      const newDeck = await generateStudyDeckFromPdf({
+        apiKey,
+        model,
+        file,
+        onProgress: setPdfProgressMsg,
+      });
+      setDecks((prev) => [newDeck, ...prev]);
+      setActiveDeckId(newDeck.id);
+      setActiveCardIndex(0);
+      setPhase('learn');
+      setIsLibraryOpen(false);
+      showToast(`Created "${newDeck.title}"`);
+    } catch (err) {
+      setPdfError(err.message || 'Failed to process PDF.');
+    } finally {
+      setIsGeneratingPdf(false);
+      setPdfProgressMsg('');
+    }
+  };
+
+  const handleImportJson = (jsonText) => {
+    try {
+      const imported = parseImportedDeckJson(jsonText);
+      setDecks((prev) => [imported, ...prev.filter((d) => d.id !== imported.id)]);
+      setActiveDeckId(imported.id);
+      setActiveCardIndex(0);
+      setPhase('learn');
+      setIsLibraryOpen(false);
+      showToast(`Imported "${imported.title}"`);
+    } catch (err) {
+      alert(err.message || 'Could not import deck JSON.');
+    }
+  };
+
+  const handleDeleteDeck = (deckId) => {
+    setDecks((prev) => {
+      const remaining = prev.filter((d) => d.id !== deckId);
+      if (remaining.length === 0) return [SAMPLE_DECK];
+      if (activeDeckId === deckId) {
+        setActiveDeckId(remaining[0].id);
+        setActiveCardIndex(0);
+      }
+      return remaining;
+    });
+  };
+
+  const handleRecordAnswer = (questionId, isCorrect) => {
+    if (!activeDeck) return;
+    setProgressMap((prev) => {
+      const current = prev[activeDeck.id] || { masteredIds: [], mistakeIds: [] };
+      const masteredSet = new Set(current.masteredIds);
+      const mistakeSet = new Set(current.mistakeIds);
+
+      if (isCorrect) {
+        masteredSet.add(questionId);
+        mistakeSet.delete(questionId);
+      } else {
+        mistakeSet.add(questionId);
+        masteredSet.delete(questionId);
+      }
+
+      return {
+        ...prev,
+        [activeDeck.id]: {
+          masteredIds: Array.from(masteredSet),
+          mistakeIds: Array.from(mistakeSet),
+        },
+      };
+    });
+  };
+
+  const handleResetProgress = () => {
+    if (!activeDeck) return;
+    setProgressMap((prev) => ({
+      ...prev,
+      [activeDeck.id]: { masteredIds: [], mistakeIds: [] },
+    }));
+  };
+
+  const handleGenerateBonus = async () => {
+    if (!activeDeck) return;
+    setBonusError('');
+    setIsGeneratingBonus(true);
+    try {
+      const bonusQuestions = await generateBonusQuestions({
+        apiKey,
+        model,
+        deck: activeDeck,
+        count: 3,
+      });
+      if (bonusQuestions.length === 0) {
+        throw new Error('No bonus questions were returned.');
+      }
+      setDecks((prev) =>
+        prev.map((d) =>
+          d.id === activeDeck.id
+            ? { ...d, questions: [...d.questions, ...bonusQuestions] }
+            : d
+        )
+      );
+      showToast(`Added ${bonusQuestions.length} bonus questions!`);
+    } catch (err) {
+      setBonusError(err.message || 'Failed to generate bonus questions.');
+    } finally {
+      setIsGeneratingBonus(false);
+    }
+  };
+
+  return (
+    <div className="min-h-dvh bg-[#090d16] text-slate-100 flex flex-col">
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-30 bg-[#090d16]/85 backdrop-blur-md border-b border-slate-800/80">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Brand + Library Trigger */}
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-950/50 shrink-0">
+              <GraduationCap className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="text-sm sm:text-base font-bold text-white tracking-tight">
+                StudyForge AI
+              </div>
+              <div className="text-[11px] text-slate-400">BYOK · Local-First Tutor</div>
+            </div>
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsLibraryOpen(true)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-colors"
+            >
+              <FolderOpen className="w-4 h-4 text-cyan-400" />
+              <span className="hidden sm:inline">Library &amp; PDF</span>
+              <span className="sm:hidden">Decks</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsLibraryOpen(true)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Upload PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-colors"
+              aria-label="Open BYOK Settings"
+            >
+              <KeyRound className="w-4 h-4 text-indigo-400" />
+              <span className="hidden sm:inline">Settings</span>
+              <span
+                className={`w-2 h-2 rounded-full ${apiKey ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                title={apiKey ? 'API key configured' : 'API key missing'}
+              />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Active Deck Banner */}
+        {activeDeck && (
+          <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/40 border border-slate-800 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-cyan-300 font-medium font-thai">
+                  <span>{activeDeck.subject}</span>
+                  {activeDeck.modelUsed && (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-400 font-mono text-[11px]">
+                      {activeDeck.modelUsed}
+                    </span>
+                  )}
+                </div>
+                <h1 className="text-xl sm:text-2xl font-bold text-white font-thai leading-snug">
+                  {activeDeck.title}
+                </h1>
+                {activeDeck.summary && (
+                  <p className="text-xs sm:text-sm text-slate-300 font-thai leading-relaxed max-w-3xl">
+                    {activeDeck.summary}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  exportDeckAsJson(activeDeck);
+                  showToast('Exported deck .json');
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-medium inline-flex items-center gap-2 shrink-0 self-start transition-colors"
+              >
+                <Download className="w-4 h-4 text-emerald-400" />
+                Export .json
+              </button>
+            </div>
+
+            {/* Phase Switcher */}
+            <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-950/80 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPhase('learn')}
+                className={`min-h-[46px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all ${
+                  phase === 'learn'
+                    ? 'bg-indigo-600 text-white shadow-md'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Phase 1: Learn First</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPhase('quiz')}
+                className={`min-h-[46px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all ${
+                  phase === 'quiz'
+                    ? 'bg-indigo-600 text-white shadow-md'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <ClipboardCheck className="w-4 h-4" />
+                <span>
+                  Phase 2: Practice Test ({activeDeck.questions?.length || 0})
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active Phase View */}
+        {activeDeck && phase === 'learn' && (
+          <Phase1Learn
+            deck={activeDeck}
+            activeCardIndex={activeCardIndex}
+            onChangeCardIndex={setActiveCardIndex}
+            onOpenTutor={() => setIsTutorOpen(true)}
+            onGoToQuiz={() => {
+              setPhase('quiz');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeDeck && phase === 'quiz' && (
+          <Phase2Quiz
+            deck={activeDeck}
+            progress={activeProgress}
+            onRecordAnswer={handleRecordAnswer}
+            onResetProgress={handleResetProgress}
+            onGenerateBonus={handleGenerateBonus}
+            isGeneratingBonus={isGeneratingBonus}
+            bonusError={bonusError}
+            hasApiKey={Boolean(apiKey)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenTutor={() => setIsTutorOpen(true)}
+          />
+        )}
+      </main>
+
+      {/* Drawers & Modals */}
+      <SettingsDrawer
+        key={`${isSettingsOpen}-${apiKey}`}
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        apiKey={apiKey}
+        onSaveApiKey={handleSaveApiKey}
+        model={model}
+        onSaveModel={handleSaveModel}
+      />
+
+      <LibraryModal
+        isOpen={isLibraryOpen}
+        onClose={() => setIsLibraryOpen(false)}
+        decks={decks}
+        activeDeckId={activeDeck?.id}
+        onSelectDeck={handleSelectDeck}
+        onUploadPdf={handleUploadPdf}
+        onImportJson={handleImportJson}
+        onExportDeck={(deck) => {
+          exportDeckAsJson(deck);
+          showToast('Exported deck .json');
+        }}
+        onDeleteDeck={handleDeleteDeck}
+        isGenerating={isGeneratingPdf}
+        progressMessage={pdfProgressMsg}
+        uploadError={pdfError}
+        hasApiKey={Boolean(apiKey)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+      />
+
+      {activeDeck && (
+        <TutorSlideOver
+          isOpen={isTutorOpen}
+          onClose={() => setIsTutorOpen(false)}
+          deck={activeDeck}
+          activeCard={activeCard}
+          apiKey={apiKey}
+          model={model}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-800 border border-slate-700 text-sm text-white shadow-xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
