@@ -1,3 +1,4 @@
+import { buildRepairPrompt, extractHtmlFromRepairResponse } from './htmlWidget.js';
 import {
   BONUS_QUESTIONS_RESPONSE_SCHEMA,
   STUDY_DECK_RESPONSE_SCHEMA,
@@ -182,6 +183,13 @@ Rules:
   return rawQuestions.map((q, idx) => normalizeQuestion(q, startIdx + idx, true));
 }
 
+const HTML_WIDGET_SYSTEM_RULES = `
+Interactive HTML Widget Attachment Rules:
+- When a topic benefits from interactivity (flashcards, quizzes, step-by-step solvers, timelines, simulations, or diagrams), attach a single self-contained HTML document inside a fenced code block labeled \`\`\`html-widget ... \`\`\` (with optional title in a comment on line 1, e.g. <!-- title: Cell Mitosis Quiz -->).
+- Include all CSS and JS inline. No external files, CDNs, or local imports.
+- Make it mobile-friendly, responsive (width: 100%, comfortable padding), and compatible with sandbox="allow-scripts" (no localStorage, cookies, or alert/confirm/prompt popups).
+- Output complete, un-truncated HTML ending with </html>.`;
+
 export async function askTutor({ apiKey, model, deck, activeCard, messages }) {
   const cardContext = activeCard
     ? `Active Lesson Card: "${activeCard.title}" (${activeCard.category})\nKey Rule: ${activeCard.keyRule}\nExplanation: ${activeCard.explanation}`
@@ -191,7 +199,8 @@ export async function askTutor({ apiKey, model, deck, activeCard, messages }) {
 Deck Summary: ${deck.summary}
 ${cardContext}
 
-Respond clearly in the same language the student asks in (Thai or English). Keep explanations practical, highlight common exam traps, and use short bullet points suitable for reading on an iPad.`;
+Respond clearly in the same language the student asks in (Thai or English). Keep explanations practical, highlight common exam traps, and use short bullet points suitable for reading on an iPad.
+${HTML_WIDGET_SYSTEM_RULES}`;
 
   const contents = messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
@@ -211,4 +220,29 @@ Respond clearly in the same language the student asks in (Thai or English). Keep
       },
     },
   });
+}
+
+export async function repairHtmlWidget({ apiKey, model, html, errors = [], userNote = '' }) {
+  const prompt = buildRepairPrompt({ html, errors, userNote });
+  const rawResponse = await callGemini({
+    apiKey,
+    model,
+    payload: {
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: prompt }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.2,
+      },
+    },
+  });
+
+  const fixedHtml = extractHtmlFromRepairResponse(rawResponse);
+  if (!fixedHtml) {
+    throw new Error('The AI returned an empty HTML fix response.');
+  }
+  return fixedHtml;
 }
