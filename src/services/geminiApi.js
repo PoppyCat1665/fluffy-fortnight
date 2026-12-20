@@ -349,10 +349,11 @@ const PDF_EXTRACTION_PROMPT = `You are an expert Thai & bilingual academic tutor
 
 CRITICAL FIDELITY RULES:
 1. Preserve ALL original Thai script, tone marks (วรรณยุกต์), vowels, Thai numerals (๑, ๒, ๓, ๔, ...), and parenthetical markers such as (๑), (๒), (๓), (๔) EXACTLY as they appear in the PDF.
-2. Whenever text in the PDF is visually underlined (ขีดเส้นใต้), wrap ONLY that underlined phrase in <u>...</u> tags (e.g., "<u>ไม่น่าเชื่อเลย</u>") so the UI renders the exact visual underline.
-3. For multi-part dialogue questions (บทสนทนาที่มีหลายตอน เช่น (๑), (๒), (๓)), place the shared dialogue lines in \`passageLines\` (with speaker, marker, and text) so the learner can read the full context above the question. If a question is standalone, leave \`passageLines\` as an empty array [].
-4. Recreate EVERY question from the worksheet in \`questions\` with \`isBonus: false\`. Never skip or merge questions.
-5. For every question:
+2. BLURRY / LOW-RES TEXT CHECK: Carefully inspect every page for blurry, faint, skewed, or low-resolution text—especially Thai tone marks/vowels, math signs (+, −, ×, ÷), minus signs, fractions, exponents, subscripts, decimals, units, and answer choices. Re-read uncertain characters against surrounding context, equations, and sentence meaning; NEVER silently guess wrong numbers or formulas. If a word or symbol is genuinely unreadable, mark it explicitly (e.g. \`[ไม่ชัด: ...]\` or \`[?]\`) and mention it in the deck \`summary\` or question explanation so the student can double-check the original sheet.
+3. Whenever text in the PDF is visually underlined (ขีดเส้นใต้), wrap ONLY that underlined phrase in <u>...</u> tags (e.g., "<u>ไม่น่าเชื่อเลย</u>") so the UI renders the exact visual underline.
+4. For multi-part dialogue questions (บทสนทนาที่มีหลายตอน เช่น (๑), (๒), (๓)), place the shared dialogue lines in \`passageLines\` (with speaker, marker, and text) so the learner can read the full context above the question. If a question is standalone, leave \`passageLines\` as an empty array [].
+5. Recreate EVERY question from the worksheet in \`questions\` with \`isBonus: false\`. Never skip or merge questions.
+6. For every question:
    - Provide \`correctExplanation\` explaining clearly why the correct choice is right.
    - Provide \`distractorExplanations\` for EVERY wrong option (matching its \`optionLabel\`) briefly explaining why it is a distractor/trap.
 ${LATEX_MATH_RULES}

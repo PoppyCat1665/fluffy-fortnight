@@ -1,11 +1,22 @@
-export const APP_VERSION = 'v1.8';
+export const APP_VERSION = 'v1.9';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.9.0',
+    date: 'Dec 20, 2026',
+    title: 'Blurry & Low-Res PDF Text Verification',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Improved',
+        text: 'Updated the PDF extraction prompt so the AI carefully double-checks blurry, faint, or low-res text (Thai tone marks, math signs, subscripts, exponents, decimals, units), cross-checks context, and flags genuinely unreadable characters instead of guessing.',
+      },
+    ],
+  },
   {
     version: 'v1.8.0',
     date: 'Dec 20, 2026',
     title: 'Exact Apple Pencil Alignment & iPad Palm Selection Lock',
-    tag: 'Latest',
     changes: [
       {
         type: 'Fixed',
