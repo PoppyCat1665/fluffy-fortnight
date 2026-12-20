@@ -172,22 +172,39 @@ export default function App() {
       };
       setDecks((prev) =>
         prev.map((d) => {
-          const hasMatch = d.conceptCards?.some((c) =>
+          const hasCardMatch = d.conceptCards?.some((c) =>
             c.widgets?.some((w) => w.id === data.widgetId)
           );
-          if (!hasMatch) return d;
+          const hasQuestionMatch = d.questions?.some((q) =>
+            q.widgets?.some((w) => w.id === data.widgetId)
+          );
+          if (!hasCardMatch && !hasQuestionMatch) return d;
           return {
             ...d,
-            conceptCards: d.conceptCards.map((c) => ({
-              ...c,
-              widgets: (c.widgets || []).map((w) => {
-                if (w.id !== data.widgetId) return w;
-                const dup = (w.errors || []).some(
-                  (e) => e.message === newErr.message && e.line === newErr.line
-                );
-                return dup ? w : { ...w, errors: [...(w.errors || []), newErr] };
-              }),
-            })),
+            conceptCards: hasCardMatch
+              ? d.conceptCards.map((c) => ({
+                  ...c,
+                  widgets: (c.widgets || []).map((w) => {
+                    if (w.id !== data.widgetId) return w;
+                    const dup = (w.errors || []).some(
+                      (e) => e.message === newErr.message && e.line === newErr.line
+                    );
+                    return dup ? w : { ...w, errors: [...(w.errors || []), newErr] };
+                  }),
+                }))
+              : d.conceptCards,
+            questions: hasQuestionMatch
+              ? d.questions.map((q) => ({
+                  ...q,
+                  widgets: (q.widgets || []).map((w) => {
+                    if (w.id !== data.widgetId) return w;
+                    const dup = (w.errors || []).some(
+                      (e) => e.message === newErr.message && e.line === newErr.line
+                    );
+                    return dup ? w : { ...w, errors: [...(w.errors || []), newErr] };
+                  }),
+                }))
+              : d.questions,
           };
         })
       );
@@ -328,6 +345,112 @@ export default function App() {
                     ),
                   }
                 : c
+            ),
+          };
+        })
+      );
+    },
+    [activeDeck]
+  );
+
+  const handleRemoveQuestionWidget = useCallback(
+    (questionId, widgetId) => {
+      if (!activeDeck) return;
+      setDecks((prev) =>
+        prev.map((d) => {
+          if (d.id !== activeDeck.id) return d;
+          return {
+            ...d,
+            questions: d.questions.map((q) =>
+              q.id === questionId
+                ? { ...q, widgets: (q.widgets || []).filter((w) => w.id !== widgetId) }
+                : q
+            ),
+          };
+        })
+      );
+      showToast('Removed widget from question');
+    },
+    [activeDeck]
+  );
+
+  const handleFixQuestionWidget = useCallback(
+    async (questionId, widgetId, userNote) => {
+      if (!apiKey) {
+        setCardWidgetFixErrors((prev) => ({
+          ...prev,
+          [widgetId]: 'Please add an API key in Settings before using Fix HTML.',
+        }));
+        return false;
+      }
+      const targetQ = activeDeck?.questions?.find((q) => q.id === questionId);
+      const widget = targetQ?.widgets?.find((w) => w.id === widgetId);
+      if (!widget) return false;
+
+      setFixingCardWidgetId(widgetId);
+      setCardWidgetFixErrors((prev) => ({ ...prev, [widgetId]: '' }));
+      try {
+        const fixedHtml = await repairHtmlWidget({
+          provider,
+          apiKey,
+          model,
+          html: widget.html,
+          errors: widget.errors || [],
+          userNote,
+        });
+        setDecks((prev) =>
+          prev.map((d) => {
+            if (d.id !== activeDeck.id) return d;
+            return {
+              ...d,
+              questions: d.questions.map((q) =>
+                q.id === questionId
+                  ? {
+                      ...q,
+                      widgets: (q.widgets || []).map((w) =>
+                        w.id === widgetId
+                          ? { ...w, previousHtml: w.html, html: fixedHtml, errors: [] }
+                          : w
+                      ),
+                    }
+                  : q
+              ),
+            };
+          })
+        );
+        return true;
+      } catch (err) {
+        setCardWidgetFixErrors((prev) => ({
+          ...prev,
+          [widgetId]: err.message || 'Failed to repair widget.',
+        }));
+        return false;
+      } finally {
+        setFixingCardWidgetId(null);
+      }
+    },
+    [activeDeck, apiKey, model, provider]
+  );
+
+  const handleUndoQuestionWidget = useCallback(
+    (questionId, widgetId) => {
+      if (!activeDeck) return;
+      setDecks((prev) =>
+        prev.map((d) => {
+          if (d.id !== activeDeck.id) return d;
+          return {
+            ...d,
+            questions: d.questions.map((q) =>
+              q.id === questionId
+                ? {
+                    ...q,
+                    widgets: (q.widgets || []).map((w) =>
+                      w.id === widgetId && w.previousHtml !== null
+                        ? { ...w, html: w.previousHtml, previousHtml: null, errors: [] }
+                        : w
+                    ),
+                  }
+                : q
             ),
           };
         })
@@ -716,6 +839,11 @@ export default function App() {
               bonusError={bonusError}
               hasApiKey={Boolean(apiKey)}
               onOpenSettings={() => setIsSettingsOpen(true)}
+              onFixQuestionWidget={handleFixQuestionWidget}
+              onUndoQuestionWidget={handleUndoQuestionWidget}
+              onRemoveQuestionWidget={handleRemoveQuestionWidget}
+              fixingWidgetId={fixingCardWidgetId}
+              widgetFixErrors={cardWidgetFixErrors}
             />
           </div>
         )}

@@ -11,6 +11,38 @@ const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 
+function extractThinkBlocks(rawText) {
+  const source = String(rawText || '');
+  const thoughts = [];
+  const cleaned = source.replace(/<think>([\s\S]*?)<\/think>/gi, (_, inner) => {
+    const trimmed = String(inner || '').trim();
+    if (trimmed) thoughts.push(trimmed);
+    return '';
+  });
+  return {
+    text: cleaned.trim(),
+    thoughts: thoughts.join('\n\n'),
+  };
+}
+
+async function callJsonWithRetry({ callFn, onProgress, maxRetries = 3 }) {
+  let lastError = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    if (attempt > 0) {
+      onProgress?.(`Invalid JSON received — auto-retrying (${attempt}/${maxRetries})...`);
+    }
+    const rawText = await callFn();
+    try {
+      return parseJsonFromResponse(rawText);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw new Error(
+    `AI returned invalid JSON after ${maxRetries} retries. Tap Retry or try switching models. (${lastError?.message || 'parse error'})`
+  );
+}
+
 function parseJsonFromResponse(text) {
   const trimmed = String(text || '').trim();
   try {
@@ -38,6 +70,7 @@ async function callProvider({
   pdf = null, // { base64, fileName }
   jsonSchema = null,
   temperature = 0.3,
+  includeThoughts = false,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error(`Please add your ${provider.toUpperCase()} API key in Settings before using AI features.`);
@@ -67,6 +100,7 @@ async function callProvider({
       contents,
       generationConfig: {
         temperature,
+        ...(includeThoughts ? { thinkingConfig: { includeThoughts: true } } : {}),
         ...(jsonSchema
           ? {
               responseMimeType: 'application/json',
@@ -78,7 +112,7 @@ async function callProvider({
     if (systemInstruction) {
       payload.systemInstruction = { parts: [{ text: systemInstruction }] };
     }
-    return callGemini({ apiKey: key, model, payload });
+    return callGemini({ apiKey: key, model, payload, includeThoughts });
   }
 
   if (provider === 'anthropic') {
@@ -231,7 +265,7 @@ export function fileToBase64(file) {
   });
 }
 
-async function callGemini({ apiKey, model, payload }) {
+async function callGemini({ apiKey, model, payload, includeThoughts = false }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Please add your Gemini API key in Settings before using AI features.');
   }
@@ -270,13 +304,22 @@ async function callGemini({ apiKey, model, payload }) {
   }
 
   const candidate = data?.candidates?.[0];
-  const text = candidate?.content?.parts?.map((p) => p.text || '').join('') || '';
+  const parts = candidate?.content?.parts || [];
+  const thoughts = parts
+    .filter((p) => p.thought && p.text)
+    .map((p) => p.text)
+    .join('\n\n')
+    .trim();
+  const text = parts
+    .filter((p) => !p.thought && p.text)
+    .map((p) => p.text)
+    .join('');
   if (!text) {
     const reason = candidate?.finishReason || 'unknown';
     throw new Error(`Gemini returned an empty response (finishReason: ${reason}).`);
   }
 
-  return text;
+  return includeThoughts ? { text, thoughts } : text;
 }
 
 const LATEX_MATH_RULES = `
@@ -285,7 +328,7 @@ LaTeX Math Formatting (KaTeX):
 - Remember to properly escape backslashes inside JSON strings (e.g. \`\\\\frac\`, \`\\\\sqrt\`, \`\\\\theta\`).`;
 
 const INITIAL_CARD_WIDGET_RULES = `
-INTERACTIVE HTML ANIMATIONS ON CONCEPT CARDS (HIGH PRIORITY FOR VISUAL TOPICS):
+INTERACTIVE HTML ANIMATIONS ON CONCEPT CARDS & QUIZ QUESTIONS (HIGH PRIORITY FOR VISUAL TOPICS):
 - If this worksheet or topic has ANY visual concepts — such as:
   • Astronomy (planetary orbits, moon phases, eclipses, seasons/axial tilt, HR diagrams, parallax, Doppler/redshift, constellations)
   • Physics (waves, standing waves, projectile motion, forces/vectors, optics/refraction, circuits, SHM)
@@ -293,6 +336,7 @@ INTERACTIVE HTML ANIMATIONS ON CONCEPT CARDS (HIGH PRIORITY FOR VISUAL TOPICS):
   • Chemistry (molecular shapes, gas laws, titration curves, reaction rates, atomic models)
   • Biology (mitosis/meiosis, cell transport, photosynthesis, DNA replication)
   you MUST attach 1–2 interactive, animated HTML visualizations directly inside \`conceptCards[i].widgets\` on the most visual cards!
+- You can ALSO attach an optional \`widgets\` array inside any \`questions[i]\` when a quiz question benefits from an interactive diagram, graph, or simulation!
 - Each widget object: \`{ "id": "widget-1", "title": "Short Descriptive Title", "html": "<!DOCTYPE html>..." }\`.
 - Each HTML widget MUST:
   • Be a complete, self-contained HTML document starting with \`<!DOCTYPE html>\` and ending with \`</html>\`, with ALL CSS and JS inline (no external files, CDNs, or imports).
@@ -334,18 +378,22 @@ export async function generateStudyDeckFromPdf({
   const base64Data = await fileToBase64(file);
 
   onProgress?.(`Analyzing "${file.name}" with ${model}...`);
-  const text = await callProvider({
-    provider,
-    apiKey,
-    model,
-    messages: [{ role: 'user', content: PDF_EXTRACTION_PROMPT }],
-    pdf: { base64: base64Data, fileName: file.name },
-    jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
-    temperature: 0.2,
+  const parsed = await callJsonWithRetry({
+    onProgress,
+    maxRetries: 3,
+    callFn: () =>
+      callProvider({
+        provider,
+        apiKey,
+        model,
+        messages: [{ role: 'user', content: PDF_EXTRACTION_PROMPT }],
+        pdf: { base64: base64Data, fileName: file.name },
+        jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
+        temperature: 0.2,
+      }),
   });
 
   onProgress?.('Validating & saving study deck...');
-  const parsed = parseJsonFromResponse(text);
 
   return validateAndNormalizeDeck(parsed, {
     fileName: file.name,
@@ -402,17 +450,21 @@ ${INITIAL_CARD_WIDGET_RULES}
 Return ONLY valid JSON matching the requested schema.`;
 
   onProgress?.(`Building study deck for "${cleanTopic}" with ${model}...`);
-  const text = await callProvider({
-    provider,
-    apiKey,
-    model,
-    messages: [{ role: 'user', content: prompt }],
-    jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
-    temperature: 0.35,
+  const parsed = await callJsonWithRetry({
+    onProgress,
+    maxRetries: 3,
+    callFn: () =>
+      callProvider({
+        provider,
+        apiKey,
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
+        temperature: 0.35,
+      }),
   });
 
   onProgress?.('Validating & saving study deck...');
-  const parsed = parseJsonFromResponse(text);
 
   return validateAndNormalizeDeck(parsed, {
     fileName: `Topic: ${cleanTopic}`,
@@ -426,6 +478,7 @@ export async function generateBonusQuestions({
   model,
   deck,
   count = 3,
+  onProgress,
 }) {
   const existingStems = deck.questions
     .slice(0, 12)
@@ -449,18 +502,22 @@ Rules:
 2. Use <u>...</u> if any phrase should be underlined.
 3. Use LaTeX math (\`$...$\` inline, \`$$...$$\` display) for equations, fractions, exponents, and formulas (properly JSON-escaped).
 4. Set \`isBonus: true\` on every generated question.
-5. Provide \`correctExplanation\` and \`distractorExplanations\` for every wrong option.`;
+5. You may include an optional \`widgets: [{ id, title, html }]\` array on a question if an interactive HTML diagram, graph, or simulation helps visualize it.
+6. Provide \`correctExplanation\` and \`distractorExplanations\` for every wrong option.`;
 
-  const text = await callProvider({
-    provider,
-    apiKey,
-    model,
-    messages: [{ role: 'user', content: prompt }],
-    jsonSchema: BONUS_QUESTIONS_RESPONSE_SCHEMA,
-    temperature: 0.5,
+  const parsed = await callJsonWithRetry({
+    onProgress,
+    maxRetries: 3,
+    callFn: () =>
+      callProvider({
+        provider,
+        apiKey,
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        jsonSchema: BONUS_QUESTIONS_RESPONSE_SCHEMA,
+        temperature: 0.5,
+      }),
   });
-
-  const parsed = parseJsonFromResponse(text);
   const rawQuestions = Array.isArray(parsed?.questions) ? parsed.questions : [];
   const startIdx = deck.questions.length;
   return rawQuestions.map((q, idx) => normalizeQuestion(q, startIdx + idx, true));
@@ -478,7 +535,7 @@ Interactive HTML Widget & Animation Rules:
 const DECK_EDIT_SYSTEM_RULES = `
 Study Deck Live Editing Rules:
 - You have full access to the current study deck JSON below.
-- Every item in \`conceptCards\` ALSO supports an optional \`widgets\` array for embedding interactive HTML animations/simulations directly onto the lesson page:
+- BOTH \`conceptCards\` AND \`questions\` support an optional \`widgets\` array for embedding interactive HTML animations/simulations directly onto the lesson card or quiz question:
   \`"widgets": [{ "id": "unique-id", "title": "Wave Simulation", "html": "<!DOCTYPE html>..." }]\`
 - Whenever the student asks you to edit, add, remove, fix, translate, simplify, expand, rewrite, OR embed an interactive HTML widget/animation into ANY part of the study pages (title, subject, summary, conceptCards [including widgets], examTraps, miniDrills [dialogueClassifications, flashcards, trapPuzzles], or questions), include a fenced code block labeled \`\`\`deck-edit ... \`\`\` containing ONLY valid JSON in this exact shape:
   {
@@ -526,14 +583,23 @@ ${DECK_EDIT_SYSTEM_RULES}
 Current Study Deck JSON (for reference & live edits):
 ${editableDeckJson}`;
 
-  return callProvider({
+  const result = await callProvider({
     provider,
     apiKey,
     model,
     systemInstruction,
     messages,
     temperature: 0.4,
+    includeThoughts: provider === 'gemini',
   });
+
+  if (result && typeof result === 'object') {
+    const think = extractThinkBlocks(result.text);
+    const combinedThoughts = [result.thoughts, think.thoughts].filter(Boolean).join('\n\n');
+    return { text: think.text, thoughts: combinedThoughts };
+  }
+
+  return extractThinkBlocks(result);
 }
 
 export async function repairHtmlWidget({

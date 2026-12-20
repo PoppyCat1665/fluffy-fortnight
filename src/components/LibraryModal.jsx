@@ -6,11 +6,13 @@ import {
   FileUp,
   FolderOpen,
   Loader2,
+  RefreshCw,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { ElapsedTimer } from './ElapsedTimer.jsx';
 
 const TOPIC_EXAMPLES = [
   'ตรีโกณมิติ ม.5 พร้อมสูตรและจุดหลอก',
@@ -41,6 +43,7 @@ export function LibraryModal({
   const jsonInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [createTab, setCreateTab] = useState(initialTab);
+  const [lastPdfFile, setLastPdfFile] = useState(null);
 
   // Custom topic form state
   const [topic, setTopic] = useState('');
@@ -70,6 +73,7 @@ export function LibraryModal({
       alert('Please select a PDF file (.pdf).');
       return;
     }
+    setLastPdfFile(file);
     onUploadPdf(file);
   };
 
@@ -146,7 +150,10 @@ export function LibraryModal({
               {isGenerating ? (
                 <div className="py-6 flex flex-col items-center gap-3 text-center">
                   <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-                  <div className="text-sm font-medium text-indigo-200">{progressMessage}</div>
+                  <div className="text-sm font-medium text-indigo-200 flex items-center gap-2">
+                    <span>{progressMessage}</span>
+                    <ElapsedTimer isRunning={isGenerating} />
+                  </div>
                   <p className="text-xs text-slate-400">
                     Creating concept cards, exam traps, mini-drills &amp; practice questions
                   </p>
@@ -283,8 +290,17 @@ export function LibraryModal({
                   )}
 
                   {uploadError && (
-                    <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs text-rose-200 text-left">
-                      {uploadError}
+                    <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs text-rose-200 text-left flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex-1">{uploadError}</span>
+                      {topic.trim() && (
+                        <button
+                          type="submit"
+                          className="min-h-[34px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-100 text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Retry
+                        </button>
+                      )}
                     </div>
                   )}
                 </form>
@@ -323,7 +339,10 @@ export function LibraryModal({
               {isGenerating ? (
                 <div className="py-4 flex flex-col items-center gap-3">
                   <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-                  <div className="text-sm font-medium text-indigo-200">{progressMessage}</div>
+                  <div className="text-sm font-medium text-indigo-200 flex items-center gap-2">
+                    <span>{progressMessage}</span>
+                    <ElapsedTimer isRunning={isGenerating} />
+                  </div>
                   <p className="text-xs text-slate-400">
                     Using native Gemini PDF vision to preserve Thai script, underlines &amp; markers
                   </p>
@@ -366,8 +385,18 @@ export function LibraryModal({
                   )}
 
                   {uploadError && (
-                    <div className="mt-2 p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs text-rose-200 text-left">
-                      {uploadError}
+                    <div className="mt-2 p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs text-rose-200 text-left flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex-1">{uploadError}</span>
+                      {lastPdfFile && (
+                        <button
+                          type="button"
+                          onClick={() => onUploadPdf(lastPdfFile)}
+                          className="min-h-[34px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-100 text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Retry
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

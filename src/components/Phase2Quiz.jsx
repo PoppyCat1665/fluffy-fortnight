@@ -12,6 +12,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { DrawingBoard } from './DrawingBoard.jsx';
+import { ElapsedTimer } from './ElapsedTimer.jsx';
+import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
 
 function hasSavedDrawing(storageKey) {
@@ -32,6 +34,11 @@ export function Phase2Quiz({
   bonusError,
   hasApiKey,
   onOpenSettings,
+  onFixQuestionWidget,
+  onUndoQuestionWidget,
+  onRemoveQuestionWidget,
+  fixingWidgetId,
+  widgetFixErrors,
 }) {
   const [mode, setMode] = useState('all'); // 'all' | 'mistakes'
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -301,6 +308,25 @@ export function Phase2Quiz({
               <RichThaiText text={activeQuestion.questionText} />
             </h3>
 
+            {/* Embedded Interactive HTML Widgets / Diagrams on Question */}
+            {activeQuestion.widgets?.length > 0 && (
+              <div className="space-y-3">
+                {activeQuestion.widgets.map((widget) => (
+                  <HtmlWidgetCard
+                    key={widget.id}
+                    widget={widget}
+                    onFixWidget={(wId, note) =>
+                      onFixQuestionWidget?.(activeQuestion.id, wId, note)
+                    }
+                    onUndoWidget={(wId) => onUndoQuestionWidget?.(activeQuestion.id, wId)}
+                    onRemove={(wId) => onRemoveQuestionWidget?.(activeQuestion.id, wId)}
+                    isFixing={fixingWidgetId === widget.id}
+                    fixError={widgetFixErrors?.[widget.id] || ''}
+                  />
+                ))}
+              </div>
+            )}
+
             {/* Options */}
             <div className="space-y-2.5">
               {activeQuestion.options.map((opt, oIdx) => {
@@ -484,7 +510,8 @@ export function Phase2Quiz({
             {isGeneratingBonus ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Generating...
+                <span>Generating...</span>
+                <ElapsedTimer isRunning={isGeneratingBonus} className="text-indigo-200" />
               </>
             ) : (
               <>
@@ -497,8 +524,16 @@ export function Phase2Quiz({
       </div>
 
       {bonusError && (
-        <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs sm:text-sm text-rose-200">
-          {bonusError}
+        <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs sm:text-sm text-rose-200 flex flex-wrap items-center justify-between gap-2">
+          <span className="flex-1">{bonusError}</span>
+          <button
+            type="button"
+            onClick={onGenerateBonus}
+            className="min-h-[34px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-100 text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </button>
         </div>
       )}
     </div>

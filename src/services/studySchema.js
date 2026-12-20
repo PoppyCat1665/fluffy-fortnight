@@ -187,6 +187,18 @@ export const STUDY_DECK_RESPONSE_SCHEMA = {
               },
             },
           },
+          widgets: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              required: ['id', 'title', 'html'],
+              properties: {
+                id: { type: 'STRING' },
+                title: { type: 'STRING' },
+                html: { type: 'STRING' },
+              },
+            },
+          },
           isBonus: { type: 'BOOLEAN' },
         },
       },
@@ -235,6 +247,17 @@ export function normalizeQuestion(q, index, forceBonus = false) {
           optionLabel: String(d?.optionLabel ?? ''),
           reason: String(d?.reason ?? ''),
         }))
+      : [],
+    widgets: Array.isArray(q?.widgets)
+      ? q.widgets
+          .filter((w) => w && typeof w === 'object' && w.html)
+          .map((w, wIdx) => ({
+            id: String(w.id || `q-${index + 1}-widget-${wIdx + 1}`),
+            title: String(w.title || `Interactive Diagram ${wIdx + 1}`),
+            html: String(w.html),
+            previousHtml: typeof w.previousHtml === 'string' ? w.previousHtml : null,
+            errors: Array.isArray(w.errors) ? w.errors : [],
+          }))
       : [],
     isBonus: forceBonus ? true : Boolean(q?.isBonus),
   };

@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
+  Brain,
   Check,
+  ChevronDown,
   FilePenLine,
   Loader2,
   Send,
@@ -13,8 +15,39 @@ import {
 } from 'lucide-react';
 import { parseAssistantMessage, snapshotDeck } from '../services/deckEdit.js';
 import { askTutor, repairHtmlWidget } from '../services/geminiApi.js';
+import { ElapsedTimer } from './ElapsedTimer.jsx';
 import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
+
+function ThoughtDropdown({ thoughts, durationLabel }) {
+  const [isOpen, setIsOpen] = useState(false); // Auto-collapsed when real answer outputs
+  if (!thoughts) return null;
+
+  return (
+    <div className="w-full max-w-[92%] rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setIsOpen((o) => !o)}
+        className="w-full min-h-[36px] px-3 py-1.5 flex items-center justify-between gap-2 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-colors"
+      >
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <Brain className="w-3.5 h-3.5 text-indigo-400" />
+          <span>Thought process{durationLabel ? ` · ${durationLabel}` : ''}</span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <div className="collapse-grid" data-open={isOpen ? 'true' : 'false'}>
+        <div className="collapse-inner">
+          <div className="px-3 pb-3 pt-1.5 border-t border-slate-800/80 text-xs text-slate-400 font-thai whitespace-pre-wrap leading-relaxed">
+            {thoughts}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const STARTER_PROMPTS = [
   'สรุปจุดหลอกของเรื่องนี้แบบสั้นๆ',
@@ -368,8 +401,9 @@ export function TutorSlideOver({
     setInput('');
     setIsLoading(true);
 
+    const startedAt = Date.now();
     try {
-      const reply = await askTutor({
+      const replyResult = await askTutor({
         provider,
         apiKey,
         model,
@@ -377,14 +411,22 @@ export function TutorSlideOver({
         activeCard,
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
       });
+      const elapsedSec = `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+      const replyText =
+        typeof replyResult === 'string' ? replyResult : replyResult?.text || '';
+      const replyThoughts =
+        typeof replyResult === 'object' ? replyResult?.thoughts || '' : '';
+
       const assistantId = `a-${Date.now()}`;
-      const { segments, widgets, deckEdits } = parseAssistantMessage(reply, assistantId);
+      const { segments, widgets, deckEdits } = parseAssistantMessage(replyText, assistantId);
       onUpdateMessages((prev) => [
         ...prev,
         {
           id: assistantId,
           role: 'assistant',
-          content: reply,
+          content: replyText,
+          thoughts: replyThoughts,
+          durationLabel: elapsedSec,
           segments,
           widgets,
           deckEdits,
@@ -489,7 +531,10 @@ export function TutorSlideOver({
             const editsById = Object.fromEntries((m.deckEdits || []).map((e) => [e.id, e]));
 
             return (
-              <div key={m.id || idx} className="flex flex-col items-start gap-3 anim-swap">
+              <div key={m.id || idx} className="flex flex-col items-start gap-2.5 anim-swap">
+                {m.thoughts && (
+                  <ThoughtDropdown thoughts={m.thoughts} durationLabel={m.durationLabel} />
+                )}
                 {segments.map((seg, sIdx) => {
                   if (seg.type === 'widget') {
                     const widget = widgetsById[seg.widgetId];
@@ -537,9 +582,10 @@ export function TutorSlideOver({
 
           {isLoading && (
             <div className="flex justify-start">
-              <div className="rounded-2xl px-4 py-3 bg-slate-950 border border-slate-800 text-slate-400 text-sm flex items-center gap-2">
+              <div className="rounded-2xl px-4 py-3 bg-slate-950 border border-slate-800 text-slate-400 text-sm flex items-center gap-2.5">
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
-                Thinking...
+                <span>Thinking...</span>
+                <ElapsedTimer isRunning={isLoading} />
               </div>
             </div>
           )}

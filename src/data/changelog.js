@@ -1,11 +1,34 @@
-export const APP_VERSION = 'v1.4';
+export const APP_VERSION = 'v1.5';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.5.0',
+    date: 'Dec 20, 2026',
+    title: 'Quiz HTML Widgets, Auto-Retry JSON, Timers & AI Thought Dropdown',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Quiz questions now support embedded interactive HTML widgets/diagrams (questions[].widgets) with Fix HTML, Undo, View Code, Download .html, Fullscreen, and Remove.',
+      },
+      {
+        type: 'Added',
+        text: 'Auto-retry up to 3 times on malformed JSON responses for PDF uploads, Study Topic generation, and bonus questions, plus manual Retry buttons on errors.',
+      },
+      {
+        type: 'Added',
+        text: 'Live elapsed timer (0.0s) while generating decks, bonus questions, or Ask AI replies so you always know the AI is working.',
+      },
+      {
+        type: 'Added',
+        text: 'Collapsible "Thought process" dropdown in Ask AI (supports Gemini native thoughts & <think> blocks) that auto-collapses when the real answer is ready.',
+      },
+    ],
+  },
   {
     version: 'v1.4.0',
     date: 'Dec 20, 2026',
     title: 'Auto HTML Animations on Creation & Zoomable Drawing Board',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',
