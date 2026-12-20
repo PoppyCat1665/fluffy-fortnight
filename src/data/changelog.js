@@ -1,11 +1,34 @@
-export const APP_VERSION = 'v1.1';
+export const APP_VERSION = 'v1.2';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.2.0',
+    date: 'Dec 20, 2026',
+    title: 'Embed HTML Widgets on Concept Cards & Gemini Helium',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Concept cards now support embedded interactive HTML simulations/widgets directly on the lesson page (saved in localStorage & .json exports) with Fullscreen, View Code, Download .html, Fix HTML, Undo, and Remove.',
+      },
+      {
+        type: 'Added',
+        text: '1-click "Pin to Card" button on any chat HTML widget to attach it straight onto the active lesson card.',
+      },
+      {
+        type: 'Improved',
+        text: 'Updated AI live-editing rules so Ask AI embeds animations directly into conceptCards[i].widgets via deck-edit instead of refusing.',
+      },
+      {
+        type: 'Changed',
+        text: 'Updated Gemini Hydrogen to Gemini Helium (gemini-helium) with automatic migration from saved gemini-4-hydrogen preferences.',
+      },
+    ],
+  },
   {
     version: 'v1.1.0',
     date: 'Dec 20, 2026',
     title: 'In-App Changelog & Deck List Overflow Fix',
-    tag: 'Latest',
     changes: [
       {
         type: 'Fixed',
