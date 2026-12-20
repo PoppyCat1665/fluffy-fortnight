@@ -3,6 +3,7 @@ import { Bot, Loader2, Send, Sparkles, X } from 'lucide-react';
 import { askTutor, repairHtmlWidget } from '../services/geminiApi.js';
 import { parseHtmlWidgets } from '../services/htmlWidget.js';
 import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
+import { RichThaiText } from './RichThaiText.jsx';
 
 const STARTER_PROMPTS = [
   'สรุปจุดหลอกของเรื่องนี้แบบสั้นๆ',
@@ -296,7 +297,7 @@ export function TutorSlideOver({
                       key={sIdx}
                       className="max-w-[92%] rounded-2xl px-4 py-3 text-sm font-thai whitespace-pre-wrap leading-relaxed bg-slate-950 border border-slate-800 text-slate-200 rounded-bl-sm"
                     >
-                      {seg.content}
+                      <RichThaiText text={seg.content} />
                     </div>
                   );
                 })}

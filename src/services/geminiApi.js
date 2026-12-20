@@ -73,6 +73,11 @@ async function callGemini({ apiKey, model, payload }) {
   return text;
 }
 
+const LATEX_MATH_RULES = `
+LaTeX Math Formatting (KaTeX):
+- For math, physics, chemistry, or symbolic expressions, use LaTeX: inline \`$...$\` (e.g. \`$\\sin^2\\theta + \\cos^2\\theta = 1$\`, \`$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$\`) and display \`$$...$$\` on its own line for standalone equations.
+- Remember to properly escape backslashes inside JSON strings (e.g. \`\\\\frac\`, \`\\\\sqrt\`, \`\\\\theta\`).`;
+
 const PDF_EXTRACTION_PROMPT = `You are an expert Thai & bilingual academic tutor. Analyze the attached PDF worksheet or study notes using native PDF vision.
 
 CRITICAL FIDELITY RULES:
@@ -83,6 +88,7 @@ CRITICAL FIDELITY RULES:
 5. For every question:
    - Provide \`correctExplanation\` explaining clearly why the correct choice is right.
    - Provide \`distractorExplanations\` for EVERY wrong option (matching its \`optionLabel\`) briefly explaining why it is a distractor/trap.
+${LATEX_MATH_RULES}
 
 PHASE 1 TEACHING MODE GENERATION:
 Before the test, build a "Learn First" interactive lesson in \`conceptCards\` and \`miniDrills\`:
@@ -170,6 +176,7 @@ TOPIC TO STUDY:
 STUDENT LEVEL: ${level}
 EXTRA FOCUS / GOALS: ${String(focusNotes || '').trim() || 'Core concepts, common exam traps, and realistic practice questions.'}
 LANGUAGE RULE: ${languageRule}
+${LATEX_MATH_RULES}
 
 BUILD BOTH PHASES:
 PHASE 1 — "Learn First" Interactive Lesson:
@@ -239,8 +246,9 @@ ${existingStems}
 Rules:
 1. Match the exact style, language (${deck.language}), Thai numerals/markers if Thai (เช่น ๑, ๒, ๓, ๔ และ (๑), (๒)), and difficulty of the original worksheet.
 2. Use <u>...</u> if any phrase should be underlined.
-3. Set \`isBonus: true\` on every generated question.
-4. Provide \`correctExplanation\` and \`distractorExplanations\` for every wrong option.`;
+3. Use LaTeX math (\`$...$\` inline, \`$$...$$\` display) for equations, fractions, exponents, and formulas (properly JSON-escaped).
+4. Set \`isBonus: true\` on every generated question.
+5. Provide \`correctExplanation\` and \`distractorExplanations\` for every wrong option.`;
 
   const text = await callGemini({
     apiKey,
@@ -278,6 +286,7 @@ Deck Summary: ${deck.summary}
 ${cardContext}
 
 Respond clearly in the same language the student asks in (Thai or English). Keep explanations practical, highlight common exam traps, and use short bullet points suitable for reading on an iPad.
+${LATEX_MATH_RULES}
 ${HTML_WIDGET_SYSTEM_RULES}`;
 
   const contents = messages.map((m) => ({

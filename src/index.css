@@ -74,3 +74,28 @@
 .rotate-y-180 {
   transform: rotateY(180deg);
 }
+
+/* KaTeX dark-mode & iPad overflow polish */
+.katex {
+  font-size: 1.05em;
+  color: inherit;
+}
+
+.katex-inline-wrap {
+  display: inline-block;
+  vertical-align: middle;
+  padding-inline: 1px;
+}
+
+.katex-display-wrap {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.35rem;
+  margin-block: 0.25rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.katex-display-wrap > .katex-display {
+  margin: 0.25rem 0;
+}
