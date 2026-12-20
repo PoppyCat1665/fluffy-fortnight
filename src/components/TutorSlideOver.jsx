@@ -398,9 +398,9 @@ export function TutorSlideOver({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm anim-backdrop">
       <div
-        className="w-full max-w-xl bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl"
+        className="w-full max-w-xl bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl anim-drawer-right"
         role="dialog"
         aria-modal="true"
         aria-label="Ask AI"
@@ -476,7 +476,7 @@ export function TutorSlideOver({
           {messages.map((m, idx) => {
             if (m.role === 'user') {
               return (
-                <div key={m.id || idx} className="flex justify-end">
+                <div key={m.id || idx} className="flex justify-end anim-swap">
                   <div className="max-w-[88%] rounded-2xl px-4 py-3 text-sm font-thai whitespace-pre-wrap leading-relaxed bg-indigo-600 text-white rounded-br-sm">
                     {m.content}
                   </div>
@@ -489,7 +489,7 @@ export function TutorSlideOver({
             const editsById = Object.fromEntries((m.deckEdits || []).map((e) => [e.id, e]));
 
             return (
-              <div key={m.id || idx} className="flex flex-col items-start gap-3">
+              <div key={m.id || idx} className="flex flex-col items-start gap-3 anim-swap">
                 {segments.map((seg, sIdx) => {
                   if (seg.type === 'widget') {
                     const widget = widgetsById[seg.widgetId];

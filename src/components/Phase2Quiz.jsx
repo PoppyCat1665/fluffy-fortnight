@@ -201,7 +201,10 @@ export function Phase2Quiz({
           </div>
 
           {/* Active Question Card */}
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-7 shadow-xl space-y-5">
+          <div
+            key={`${mode}-${activeQuestion.id}`}
+            className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-7 shadow-xl space-y-5 anim-swap"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold font-thai">

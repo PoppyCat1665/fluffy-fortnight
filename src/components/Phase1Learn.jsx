@@ -119,9 +119,10 @@ export function Phase1Learn({
         {/* Active Concept Card */}
         {activeCard && (
           <div
+            key={activeCard.id}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-7 shadow-xl space-y-5"
+            className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-7 shadow-xl space-y-5 anim-swap"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-thai">
@@ -203,12 +204,14 @@ export function Phase1Learn({
                             <ChevronDown className="w-4 h-4 text-amber-400 shrink-0" />
                           )}
                         </button>
-                        {isOpen && (
-                          <div className="px-4 pb-3.5 pt-1 text-sm text-amber-100/90 border-t border-amber-500/20 font-thai">
-                            <span className="font-semibold text-amber-300">วิธีจับจุดหลอก: </span>
-                            <RichThaiText text={trapItem.howToSpot} />
+                        <div className="collapse-grid" data-open={isOpen ? 'true' : 'false'}>
+                          <div className="collapse-inner">
+                            <div className="px-4 pb-3.5 pt-1 text-sm text-amber-100/90 border-t border-amber-500/20 font-thai">
+                              <span className="font-semibold text-amber-300">วิธีจับจุดหลอก: </span>
+                              <RichThaiText text={trapItem.howToSpot} />
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </div>
                     );
                   })}
@@ -494,7 +497,7 @@ export function Phase1Learn({
               <button
                 type="button"
                 onClick={() => setIsFlipped((f) => !f)}
-                className="w-full min-h-[220px] text-left relative transition-transform duration-500 transform-style-3d cursor-pointer"
+                className="w-full min-h-[220px] text-left relative flashcard-flip transform-style-3d cursor-pointer"
                 style={{ transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
               >
                 {/* Front */}

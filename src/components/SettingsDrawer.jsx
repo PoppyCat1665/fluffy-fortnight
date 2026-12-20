@@ -64,9 +64,9 @@ export function SettingsDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm anim-backdrop">
       <div
-        className="w-full max-w-md bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl"
+        className="w-full max-w-md bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl anim-drawer-right"
         role="dialog"
         aria-modal="true"
         aria-label="BYOK Settings"

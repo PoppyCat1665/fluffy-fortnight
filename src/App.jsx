@@ -672,34 +672,38 @@ export default function App() {
 
         {/* Active Phase View */}
         {activeDeck && phase === 'learn' && (
-          <Phase1Learn
-            deck={activeDeck}
-            activeCardIndex={activeCardIndex}
-            onChangeCardIndex={setActiveCardIndex}
-            onFixCardWidget={handleFixCardWidget}
-            onUndoCardWidget={handleUndoCardWidget}
-            onRemoveCardWidget={handleRemoveCardWidget}
-            fixingWidgetId={fixingCardWidgetId}
-            cardWidgetFixErrors={cardWidgetFixErrors}
-            onGoToQuiz={() => {
-              setPhase('quiz');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
+          <div key={`learn-${activeDeck.id}`} className="anim-swap">
+            <Phase1Learn
+              deck={activeDeck}
+              activeCardIndex={activeCardIndex}
+              onChangeCardIndex={setActiveCardIndex}
+              onFixCardWidget={handleFixCardWidget}
+              onUndoCardWidget={handleUndoCardWidget}
+              onRemoveCardWidget={handleRemoveCardWidget}
+              fixingWidgetId={fixingCardWidgetId}
+              cardWidgetFixErrors={cardWidgetFixErrors}
+              onGoToQuiz={() => {
+                setPhase('quiz');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </div>
         )}
 
         {activeDeck && phase === 'quiz' && (
-          <Phase2Quiz
-            deck={activeDeck}
-            progress={activeProgress}
-            onRecordAnswer={handleRecordAnswer}
-            onResetProgress={handleResetProgress}
-            onGenerateBonus={handleGenerateBonus}
-            isGeneratingBonus={isGeneratingBonus}
-            bonusError={bonusError}
-            hasApiKey={Boolean(apiKey)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-          />
+          <div key={`quiz-${activeDeck.id}`} className="anim-swap">
+            <Phase2Quiz
+              deck={activeDeck}
+              progress={activeProgress}
+              onRecordAnswer={handleRecordAnswer}
+              onResetProgress={handleResetProgress}
+              onGenerateBonus={handleGenerateBonus}
+              isGeneratingBonus={isGeneratingBonus}
+              bonusError={bonusError}
+              hasApiKey={Boolean(apiKey)}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+            />
+          </div>
         )}
       </main>
 
@@ -765,7 +769,7 @@ export default function App() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-800 border border-slate-700 text-sm text-white shadow-xl">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-800 border border-slate-700 text-sm text-white shadow-xl anim-toast">
           {toast}
         </div>
       )}

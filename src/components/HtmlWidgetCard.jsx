@@ -278,7 +278,7 @@ export function HtmlWidgetCard({
 
       {/* Fullscreen Modal */}
       {isExpanded && (
-        <div className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm p-3 sm:p-6 flex flex-col">
+        <div className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm p-3 sm:p-6 flex flex-col anim-backdrop">
           <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-t-2xl bg-slate-900 border border-b-0 border-slate-800">
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-semibold text-white truncate font-thai">
