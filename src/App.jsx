@@ -14,7 +14,11 @@ import { Phase2Quiz } from './components/Phase2Quiz.jsx';
 import { SettingsDrawer } from './components/SettingsDrawer.jsx';
 import { TutorSlideOver } from './components/TutorSlideOver.jsx';
 import { SAMPLE_DECK } from './data/sampleDeck.js';
-import { generateBonusQuestions, generateStudyDeckFromPdf } from './services/geminiApi.js';
+import {
+  generateBonusQuestions,
+  generateStudyDeckFromPdf,
+  generateStudyDeckFromTopic,
+} from './services/geminiApi.js';
 import {
   exportDeckAsJson,
   loadActiveDeckId,
@@ -53,6 +57,7 @@ export default function App() {
   // Modals / Drawers
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState('topic'); // 'topic' | 'pdf'
   const [isTutorOpen, setIsTutorOpen] = useState(false);
 
   // PDF generation & bonus states
@@ -128,6 +133,36 @@ export default function App() {
       showToast(`Created "${newDeck.title}"`);
     } catch (err) {
       setPdfError(err.message || 'Failed to process PDF.');
+    } finally {
+      setIsGeneratingPdf(false);
+      setPdfProgressMsg('');
+    }
+  };
+
+  const handleGenerateTopic = async ({ topic, level, language, questionCount, focusNotes }) => {
+    setPdfError('');
+    setIsGeneratingPdf(true);
+    setPdfProgressMsg(`Generating deck for "${topic}"...`);
+
+    try {
+      const newDeck = await generateStudyDeckFromTopic({
+        apiKey,
+        model,
+        topic,
+        level,
+        language,
+        questionCount,
+        focusNotes,
+        onProgress: setPdfProgressMsg,
+      });
+      setDecks((prev) => [newDeck, ...prev]);
+      setActiveDeckId(newDeck.id);
+      setActiveCardIndex(0);
+      setPhase('learn');
+      setIsLibraryOpen(false);
+      showToast(`Created "${newDeck.title}"`);
+    } catch (err) {
+      setPdfError(err.message || 'Failed to generate study deck.');
     } finally {
       setIsGeneratingPdf(false);
       setPdfProgressMsg('');
@@ -244,7 +279,11 @@ export default function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsLibraryOpen(true)}
+              onClick={() => {
+                setLibraryTab('pdf');
+                setPdfError('');
+                setIsLibraryOpen(true);
+              }}
               className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-colors"
             >
               <FolderOpen className="w-4 h-4 text-cyan-400" />
@@ -254,11 +293,15 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setIsLibraryOpen(true)}
+              onClick={() => {
+                setLibraryTab('topic');
+                setPdfError('');
+                setIsLibraryOpen(true);
+              }}
               className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">Upload PDF</span>
+              <span>Study Topic</span>
             </button>
 
             <button
@@ -391,12 +434,15 @@ export default function App() {
       />
 
       <LibraryModal
+        key={`${isLibraryOpen}-${libraryTab}`}
         isOpen={isLibraryOpen}
         onClose={() => setIsLibraryOpen(false)}
+        initialTab={libraryTab}
         decks={decks}
         activeDeckId={activeDeck?.id}
         onSelectDeck={handleSelectDeck}
         onUploadPdf={handleUploadPdf}
+        onGenerateTopic={handleGenerateTopic}
         onImportJson={handleImportJson}
         onExportDeck={(deck) => {
           exportDeckAsJson(deck);

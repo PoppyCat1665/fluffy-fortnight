@@ -140,6 +140,84 @@ export async function generateStudyDeckFromPdf({ apiKey, model, file, onProgress
   });
 }
 
+export async function generateStudyDeckFromTopic({
+  apiKey,
+  model,
+  topic,
+  level = 'high-school',
+  language = 'auto',
+  focusNotes = '',
+  questionCount = 6,
+  onProgress,
+}) {
+  const cleanTopic = String(topic || '').trim();
+  if (!cleanTopic) {
+    throw new Error('Please enter a topic you want to study.');
+  }
+
+  const languageRule =
+    language === 'th'
+      ? 'Write the ENTIRE deck in Thai (use Thai numerals ๑, ๒, ๓, ๔ for options/numbering where natural).'
+      : language === 'en'
+      ? 'Write the ENTIRE deck in English.'
+      : 'Match the language of the user\'s topic (if Thai, write in Thai using Thai numerals ๑–๔ where natural; if English, write in English; if mixed, blend naturally).';
+
+  const prompt = `You are an expert Thai & bilingual academic tutor. Create a complete, high-yield interactive study deck for the topic the student wants to study.
+
+TOPIC TO STUDY:
+"${cleanTopic}"
+
+STUDENT LEVEL: ${level}
+EXTRA FOCUS / GOALS: ${String(focusNotes || '').trim() || 'Core concepts, common exam traps, and realistic practice questions.'}
+LANGUAGE RULE: ${languageRule}
+
+BUILD BOTH PHASES:
+PHASE 1 — "Learn First" Interactive Lesson:
+- \`conceptCards\`: Create 4–6 clear, structured cards covering the core rules, definitions, formulas, or categories of this topic. Include concrete examples and 1–2 \`examTraps\` (จุดหลอกที่พบบ่อย) per card with \`howToSpot\`. Wrap key phrases you want visually highlighted/underlined in <u>...</u> tags.
+- \`miniDrills.dialogueClassifications\`: Create 1–2 interactive tap-to-classify exercises (dialogues, scenarios, or statements marked (๑), (๒), (๓), (๔)) where the student taps each line to tag its category, type, or concept.
+- \`miniDrills.flashcards\`: Create 5–8 crisp flip flashcards for key terms, formulas, or clues.
+- \`miniDrills.trapPuzzles\`: Create 2–4 short "Spot the Trap" multiple-choice mini-puzzles with a helpful \`hint\` and \`feedback\`.
+
+PHASE 2 — Practice Test:
+- \`questions\`: Create exactly ${questionCount} realistic multiple-choice questions (4 options each) testing understanding and common exam traps. Set \`isBonus: false\`.
+- For multi-part passage/dialogue questions, put shared context lines in \`passageLines\`. For standalone questions, use [].
+- Include clear \`correctExplanation\` AND \`distractorExplanations\` for EVERY wrong option (matching its \`optionLabel\`).
+
+Return ONLY valid JSON matching the requested schema.`;
+
+  onProgress?.(`Building study deck for "${cleanTopic}" with ${model}...`);
+  const text = await callGemini({
+    apiKey,
+    model,
+    payload: {
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: prompt }],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: STUDY_DECK_RESPONSE_SCHEMA,
+        temperature: 0.35,
+      },
+    },
+  });
+
+  onProgress?.('Validating & saving study deck...');
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Gemini returned malformed JSON. Please try again or switch models.');
+  }
+
+  return validateAndNormalizeDeck(parsed, {
+    fileName: `Topic: ${cleanTopic}`,
+    model,
+  });
+}
+
 export async function generateBonusQuestions({ apiKey, model, deck, count = 3 }) {
   const existingStems = deck.questions
     .slice(0, 12)
