@@ -219,16 +219,26 @@ export function DrawingBoard({
     const canvas = canvasRef.current;
     if (!viewport || !canvas) return;
 
-    // Auto-detect Apple Pencil / stylus
+    // Apple Pencil / stylus ALWAYS takes priority over any resting palm or touch pointer
     if (e.pointerType === 'pen') {
       penDetectedRef.current = true;
+      pinchStartRef.current = null;
+      activeTouchesRef.current.clear();
+      // Force-reset any stuck touch pointer so the pen always registers immediately
+      if (isDrawingRef.current && activePointerIdRef.current !== e.pointerId) {
+        isDrawingRef.current = false;
+        activePointerIdRef.current = null;
+        lastPointRef.current = null;
+      }
     }
 
     // Track touch pointers for 2-finger pinch-zoom & pan
     if (e.pointerType === 'touch') {
+      // Never let a palm touch interrupt an active Apple Pencil stroke
+      if (isDrawingRef.current && penDetectedRef.current) return;
+
       activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activeTouchesRef.current.size === 2) {
-        // Cancel any active touch stroke when pinching
         isDrawingRef.current = false;
         activePointerIdRef.current = null;
         lastPointRef.current = null;
@@ -244,18 +254,22 @@ export function DrawingBoard({
       if (penDetectedRef.current) return;
     }
 
-    // Ignore secondary pointers landing mid-stroke (multi-touch palm rejection)
+    // Ignore secondary pointers landing mid-stroke
     if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
 
     e.preventDefault();
     activePointerIdRef.current = e.pointerId;
-    canvas.setPointerCapture?.(e.pointerId);
+    try {
+      canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore capture failures on synthetic events
+    }
     pushHistory();
     isDrawingRef.current = true;
-    lastPointRef.current = getCanvasPoint(e);
+    const pt = getCanvasPoint(e);
+    lastPointRef.current = { x: pt.x, y: pt.y, midX: pt.x, midY: pt.y, pressure: pt.pressure };
 
     const ctx = canvas.getContext('2d');
-    const pt = lastPointRef.current;
     ctx.save();
     if (tool === 'eraser') {
       ctx.globalCompositeOperation = 'destination-out';
@@ -315,36 +329,48 @@ export function DrawingBoard({
     e.preventDefault();
 
     const ctx = canvas.getContext('2d');
-    const prev = lastPointRef.current;
-    const curr = getCanvasPoint(e);
+    // Use coalesced high-frequency events (Apple Pencil 120–240Hz) when available
+    const samples =
+      typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length > 0
+        ? e.getCoalescedEvents()
+        : [e];
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (tool === 'eraser') {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.lineWidth = brushSize * 3.6;
-      ctx.strokeStyle = 'rgba(0,0,0,1)';
-    } else if (tool === 'highlighter') {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.28;
-      ctx.lineWidth = brushSize * 3.2;
-      ctx.strokeStyle = color;
-    } else {
-      ctx.globalCompositeOperation = 'source-over';
-      const pressureFactor = e.pointerType === 'pen' ? 0.6 + curr.pressure * 0.8 : 1;
-      ctx.lineWidth = brushSize * pressureFactor;
-      ctx.strokeStyle = color;
+    for (const sample of samples) {
+      const prev = lastPointRef.current;
+      const curr = getCanvasPoint(sample);
+      const midX = (prev.x + curr.x) / 2;
+      const midY = (prev.y + curr.y) / 2;
+
+      if (tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.lineWidth = brushSize * 3.6;
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else if (tool === 'highlighter') {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = brushSize * 3.2;
+        ctx.strokeStyle = color;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        const pressureFactor = sample.pointerType === 'pen' ? 0.65 + curr.pressure * 0.7 : 1;
+        ctx.lineWidth = brushSize * pressureFactor;
+        ctx.strokeStyle = color;
+      }
+
+      // Smooth quadratic Bézier curve through midpoints
+      ctx.beginPath();
+      ctx.moveTo(prev.midX ?? prev.x, prev.midY ?? prev.y);
+      ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
+      ctx.stroke();
+
+      lastPointRef.current = { x: curr.x, y: curr.y, midX, midY, pressure: curr.pressure };
     }
 
-    ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
-    ctx.lineTo(curr.x, curr.y);
-    ctx.stroke();
     ctx.restore();
-
-    lastPointRef.current = curr;
   };
 
   const handlePointerUp = (e) => {
@@ -628,7 +654,7 @@ export function DrawingBoard({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onPointerLeave={handlePointerUp}
+            onLostPointerCapture={handlePointerUp}
             className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
           />
         </div>

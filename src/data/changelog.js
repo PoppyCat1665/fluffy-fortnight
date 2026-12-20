@@ -1,11 +1,26 @@
-export const APP_VERSION = 'v1.5';
+export const APP_VERSION = 'v1.6';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.6.0',
+    date: 'Dec 20, 2026',
+    title: 'Silky Smooth Apple Pencil Strokes & Reliable Palm Rejection',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Improved',
+        text: 'Drawing lines now use high-frequency coalesced pointer events (120–240Hz Apple Pencil) with midpoint quadratic Bézier curve smoothing instead of choppy straight segments.',
+      },
+      {
+        type: 'Fixed',
+        text: 'Apple Pencil now always takes priority over any resting palm or stuck touch pointer, and switched from pointerleave to lostpointercapture so strokes register reliably even while resting your palm on the iPad.',
+      },
+    ],
+  },
   {
     version: 'v1.5.0',
     date: 'Dec 20, 2026',
     title: 'Quiz HTML Widgets, Auto-Retry JSON, Timers & AI Thought Dropdown',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',
