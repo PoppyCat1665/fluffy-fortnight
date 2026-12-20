@@ -9,11 +9,13 @@ import {
   KeyRound,
   Plus,
 } from 'lucide-react';
+import { ChangelogModal } from './components/ChangelogModal.jsx';
 import { LibraryModal } from './components/LibraryModal.jsx';
 import { Phase1Learn } from './components/Phase1Learn.jsx';
 import { Phase2Quiz } from './components/Phase2Quiz.jsx';
 import { SettingsDrawer } from './components/SettingsDrawer.jsx';
 import { TutorSlideOver } from './components/TutorSlideOver.jsx';
+import { APP_VERSION } from './data/changelog.js';
 import { SAMPLE_DECK } from './data/sampleDeck.js';
 import { applyDeckPatch } from './services/deckEdit.js';
 import {
@@ -69,6 +71,7 @@ export default function App() {
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState('topic'); // 'topic' | 'pdf'
   const [isTutorOpen, setIsTutorOpen] = useState(false);
+  const [isChangelogOpen, setIsChangelogOpen] = useState(false);
 
   // PDF generation & bonus states
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -339,8 +342,18 @@ export default function App() {
               <GraduationCap className="w-6 h-6" />
             </div>
             <div>
-              <div className="text-sm sm:text-base font-bold text-white tracking-tight">
-                StudyForge AI
+              <div className="flex items-center gap-2">
+                <span className="text-sm sm:text-base font-bold text-white tracking-tight">
+                  StudyForge AI
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsChangelogOpen(true)}
+                  className="px-2 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-300 text-[10px] font-bold font-mono transition-colors"
+                  title="View Changelog"
+                >
+                  {APP_VERSION}
+                </button>
               </div>
               <div className="text-[11px] text-slate-400">BYOK · Local-First Tutor</div>
             </div>
@@ -559,6 +572,11 @@ export default function App() {
           onOpenSettings={() => setIsSettingsOpen(true)}
         />
       )}
+
+      <ChangelogModal
+        isOpen={isChangelogOpen}
+        onClose={() => setIsChangelogOpen(false)}
+      />
 
       {/* Toast Notification */}
       {toast && (

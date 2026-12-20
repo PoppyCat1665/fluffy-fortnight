@@ -1,0 +1,96 @@
+export const APP_VERSION = 'v1.0';
+
+export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.0.0',
+    date: 'Dec 20, 2026',
+    title: 'Multi-Provider AI, Per-Deck Chat & Live Page Editing',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Multi-provider BYOK support: Google Gemini (default gemini-4-neon), OpenAI (gpt-6.2-sol), Anthropic Claude (claude-sonnet-5-5), and OpenRouter, plus a Custom Model ID override.',
+      },
+      {
+        type: 'Added',
+        text: 'Separate API key storage per provider with automatic migration of your existing Gemini key.',
+      },
+      {
+        type: 'Added',
+        text: 'Chat-driven live page editing in Ask AI: ask the AI to add, simplify, translate, or rewrite cards, traps, mini-drills, or questions, with Preview / Apply / Discard / 1-click Undo.',
+      },
+      {
+        type: 'Added',
+        text: 'Per-deck saved Ask AI chat history in localStorage, automatically included in Export/Import .json decks, plus a Clear chat button.',
+      },
+      {
+        type: 'Changed',
+        text: 'Moved Ask AI to the top-right header bar (with message count badge) and removed duplicate Ask Tutor buttons from Phase 1 and Phase 2.',
+      },
+    ],
+  },
+  {
+    version: 'v0.4.0',
+    date: 'Dec 20, 2026',
+    title: 'KaTeX LaTeX Math & Visual Animations',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Full offline-bundled KaTeX LaTeX rendering ($...$, $$...$$, \\(...\\), \\[...\\]) across concept cards, mini-drills, quizzes, explanations, and Ask AI chat.',
+      },
+      {
+        type: 'Improved',
+        text: 'Updated AI tutor instructions to proactively create interactive <canvas>/<svg> HTML animations with sliders and Play/Pause/Reset controls for math graphs and physics topics.',
+      },
+    ],
+  },
+  {
+    version: 'v0.3.0',
+    date: 'Dec 20, 2026',
+    title: 'Study Any Topic Generator',
+    changes: [
+      {
+        type: 'Added',
+        text: 'New "Tell AI What to Study" tab — generate full Phase 1 + Phase 2 interactive study decks from any topic with no PDF required.',
+      },
+      {
+        type: 'Added',
+        text: 'Quick topic chips, Level / Language / Question Count selectors, and optional focus notes.',
+      },
+    ],
+  },
+  {
+    version: 'v0.2.0',
+    date: 'Dec 19, 2026',
+    title: 'Interactive HTML Study Widgets & Fix HTML',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Sandboxed ```html-widget``` rendering with Expand/Fullscreen, View Code, and Download .html controls.',
+      },
+      {
+        type: 'Added',
+        text: 'Automatic truncation detection, runtime error capture via postMessage, and a 1-click Fix HTML repair + Undo flow.',
+      },
+    ],
+  },
+  {
+    version: 'v0.1.0',
+    date: 'Dec 12, 2026',
+    title: 'Initial Release',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Local-first BYOK study & tutor app with native Base64 PDF vision upload, Thai typography (Noto Sans Thai / Sarabun + Inter), and underline fidelity.',
+      },
+      {
+        type: 'Added',
+        text: 'Phase 1 Learn First (concept cards, exam traps, tap-to-classify dialogues, flip flashcards, trap puzzles) and Phase 2 Practice Test with Mistake Review Loop.',
+      },
+      {
+        type: 'Added',
+        text: 'Offline localStorage library with Export/Import .json sync and zero-config GitHub Pages deployment.',
+      },
+    ],
+  },
+];
