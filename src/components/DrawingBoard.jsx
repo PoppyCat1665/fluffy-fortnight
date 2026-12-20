@@ -3,6 +3,7 @@ import {
   Download,
   Eraser,
   Grid3X3,
+  Hand,
   Highlighter,
   PenLine,
   Trash2,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 
 const STORAGE_PREFIX = 'studyforge_drawing_v1:';
+const PALM_REJECTION_KEY = 'studyforge_palm_rejection_v1';
 
 const PEN_COLORS = [
   { id: 'white', value: '#f8fafc', label: 'White' },
@@ -37,6 +39,7 @@ export function DrawingBoard({
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const isDrawingRef = useRef(false);
+  const activePointerIdRef = useRef(null);
   const lastPointRef = useRef(null);
   const historyRef = useRef([]);
 
@@ -45,6 +48,25 @@ export function DrawingBoard({
   const [brushSize, setBrushSize] = useState(5);
   const [bgStyle, setBgStyle] = useState('grid'); // 'grid' | 'dots' | 'blank'
   const [canUndo, setCanUndo] = useState(false);
+  const [palmRejection, setPalmRejection] = useState(() => {
+    try {
+      return localStorage.getItem(PALM_REJECTION_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const togglePalmRejection = () => {
+    setPalmRejection((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PALM_REJECTION_KEY, String(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
 
   const saveCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -144,7 +166,13 @@ export function DrawingBoard({
   const handlePointerDown = (e) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // Palm rejection: ignore touch when Pencil-Only mode is enabled
+    if (palmRejection && e.pointerType === 'touch') return;
+    // Ignore secondary touches (e.g. palm landing while drawing)
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
+
     e.preventDefault();
+    activePointerIdRef.current = e.pointerId;
     canvas.setPointerCapture?.(e.pointerId);
     pushHistory();
     isDrawingRef.current = true;
@@ -179,6 +207,8 @@ export function DrawingBoard({
 
   const handlePointerMove = (e) => {
     if (!isDrawingRef.current) return;
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+    if (palmRejection && e.pointerType === 'touch') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     e.preventDefault();
@@ -216,9 +246,13 @@ export function DrawingBoard({
     lastPointRef.current = curr;
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e) => {
+    if (activePointerIdRef.current !== null && e?.pointerId !== undefined && e.pointerId !== activePointerIdRef.current) {
+      return;
+    }
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
+    activePointerIdRef.current = null;
     lastPointRef.current = null;
     saveCanvas();
   };
@@ -382,6 +416,26 @@ export function DrawingBoard({
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={togglePalmRejection}
+            className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 ${
+              palmRejection
+                ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+            }`}
+            title={
+              palmRejection
+                ? 'Palm rejection ON (Apple Pencil / mouse only)'
+                : 'Palm rejection OFF (touch + pencil allowed)'
+            }
+          >
+            <Hand className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">
+              {palmRejection ? 'Pencil Only' : 'Palm Reject'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() =>

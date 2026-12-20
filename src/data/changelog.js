@@ -1,11 +1,34 @@
-export const APP_VERSION = 'v1.2';
+export const APP_VERSION = 'v1.3';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.3.0',
+    date: 'Dec 20, 2026',
+    title: 'Drawing Boards, Palm Rejection & Smoother Animations',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Per-question Scratchpad right inside every quiz question (with saved-drawing indicator dot) and a Global Whiteboard button in the header for each PDF/deck.',
+      },
+      {
+        type: 'Added',
+        text: 'Apple Pencil palm rejection: active multi-touch rejection during strokes plus a persistent "Pencil Only" toggle that ignores palm/touch input.',
+      },
+      {
+        type: 'Added',
+        text: 'Drawing tools: Pen (pressure-sensitive for Apple Pencil), Highlighter, Eraser, Undo, Clear, Grid/Dots/Blank backgrounds, and Download .png.',
+      },
+      {
+        type: 'Improved',
+        text: 'Smoother GPU-accelerated animations across modals, drawers, phase/card/question swaps, exam trap accordions, 3D flashcard flips, and tactile button presses.',
+      },
+    ],
+  },
   {
     version: 'v1.2.0',
     date: 'Dec 20, 2026',
     title: 'Embed HTML Widgets on Concept Cards & Gemini Helium',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',
