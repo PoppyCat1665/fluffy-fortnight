@@ -1,11 +1,26 @@
-export const APP_VERSION = 'v1.3';
+export const APP_VERSION = 'v1.4';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.4.0',
+    date: 'Dec 20, 2026',
+    title: 'Auto HTML Animations on Creation & Zoomable Drawing Board',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Added conceptCards.widgets to the deck JSON schema and updated PDF & Study Topic prompts so the AI automatically generates 1–2 interactive animated <canvas>/<svg> HTML widgets for visual topics (astronomy, physics, math, chemistry, biology) right when creating a deck.',
+      },
+      {
+        type: 'Improved',
+        text: 'Replaced the manual palm-rejection toggle with automatic Apple Pencil palm rejection (ignores single-touch/palm once a stylus is detected) plus 2-finger pinch-to-zoom/pan and toolbar zoom controls (50%–400%).',
+      },
+    ],
+  },
   {
     version: 'v1.3.0',
     date: 'Dec 20, 2026',
     title: 'Drawing Boards, Palm Rejection & Smoother Animations',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',
