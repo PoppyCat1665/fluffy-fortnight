@@ -284,6 +284,23 @@ LaTeX Math Formatting (KaTeX):
 - For math, physics, chemistry, or symbolic expressions, use LaTeX: inline \`$...$\` (e.g. \`$\\sin^2\\theta + \\cos^2\\theta = 1$\`, \`$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$\`) and display \`$$...$$\` on its own line for standalone equations.
 - Remember to properly escape backslashes inside JSON strings (e.g. \`\\\\frac\`, \`\\\\sqrt\`, \`\\\\theta\`).`;
 
+const INITIAL_CARD_WIDGET_RULES = `
+INTERACTIVE HTML ANIMATIONS ON CONCEPT CARDS (HIGH PRIORITY FOR VISUAL TOPICS):
+- If this worksheet or topic has ANY visual concepts — such as:
+  • Astronomy (planetary orbits, moon phases, eclipses, seasons/axial tilt, HR diagrams, parallax, Doppler/redshift, constellations)
+  • Physics (waves, standing waves, projectile motion, forces/vectors, optics/refraction, circuits, SHM)
+  • Math (function graphs, trig unit circle, transformations, vectors, geometry, calculus derivatives/integrals)
+  • Chemistry (molecular shapes, gas laws, titration curves, reaction rates, atomic models)
+  • Biology (mitosis/meiosis, cell transport, photosynthesis, DNA replication)
+  you MUST attach 1–2 interactive, animated HTML visualizations directly inside \`conceptCards[i].widgets\` on the most visual cards!
+- Each widget object: \`{ "id": "widget-1", "title": "Short Descriptive Title", "html": "<!DOCTYPE html>..." }\`.
+- Each HTML widget MUST:
+  • Be a complete, self-contained HTML document starting with \`<!DOCTYPE html>\` and ending with \`</html>\`, with ALL CSS and JS inline (no external files, CDNs, or imports).
+  • Use inline \`<canvas>\` or \`<svg>\` with smooth animation (\`requestAnimationFrame\` or CSS keyframes), interactive sliders/toggles/presets so the student can experiment, Play/Pause/Reset buttons, crisp labels, and live numeric readouts.
+  • Use a clean, high-contrast dark theme (e.g. background \`#0b101d\`, light text \`#f1f5f9\`), responsive \`width: 100%\`, and large touch-friendly iPad controls.
+  • Be compatible with \`sandbox="allow-scripts"\` (NO \`localStorage\`, cookies, or \`alert\`/\`confirm\`/\`prompt\`).
+- For purely text/grammar topics with nothing to visualize, leave \`widgets\` as \`[]\`.`;
+
 const PDF_EXTRACTION_PROMPT = `You are an expert Thai & bilingual academic tutor. Analyze the attached PDF worksheet or study notes using native PDF vision.
 
 CRITICAL FIDELITY RULES:
@@ -302,6 +319,7 @@ Before the test, build a "Learn First" interactive lesson in \`conceptCards\` an
 - \`miniDrills.dialogueClassifications\`: Create 1–2 interactive tap-to-classify dialogue exercises (or sentence-classification exercises) based on the worksheet's concepts where the student taps each marked line \`(๑)\`, \`(๒)\`, \`(๓)\` to tag its category/intention.
 - \`miniDrills.flashcards\`: Create 4–8 crisp flip flashcards for key terms, clues, or markers.
 - \`miniDrills.trapPuzzles\`: Create 2–4 short "Spot the Trap" multiple-choice mini-puzzles with a helpful \`hint\` and \`feedback\`.
+${INITIAL_CARD_WIDGET_RULES}
 
 Return ONLY valid JSON matching the requested schema.`;
 
@@ -379,6 +397,7 @@ PHASE 2 — Practice Test:
 - \`questions\`: Create exactly ${questionCount} realistic multiple-choice questions (4 options each) testing understanding and common exam traps. Set \`isBonus: false\`.
 - For multi-part passage/dialogue questions, put shared context lines in \`passageLines\`. For standalone questions, use [].
 - Include clear \`correctExplanation\` AND \`distractorExplanations\` for EVERY wrong option (matching its \`optionLabel\`).
+${INITIAL_CARD_WIDGET_RULES}
 
 Return ONLY valid JSON matching the requested schema.`;
 

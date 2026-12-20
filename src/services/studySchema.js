@@ -46,6 +46,18 @@ export const STUDY_DECK_RESPONSE_SCHEMA = {
               },
             },
           },
+          widgets: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              required: ['id', 'title', 'html'],
+              properties: {
+                id: { type: 'STRING' },
+                title: { type: 'STRING' },
+                html: { type: 'STRING' },
+              },
+            },
+          },
         },
       },
     },
