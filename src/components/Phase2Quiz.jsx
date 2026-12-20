@@ -5,12 +5,22 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  PenLine,
   RefreshCw,
   Sparkles,
   Trophy,
   XCircle,
 } from 'lucide-react';
+import { DrawingBoard } from './DrawingBoard.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
+
+function hasSavedDrawing(storageKey) {
+  try {
+    return Boolean(localStorage.getItem(`studyforge_drawing_v1:${storageKey}`));
+  } catch {
+    return false;
+  }
+}
 
 export function Phase2Quiz({
   deck,
@@ -27,6 +37,8 @@ export function Phase2Quiz({
   const [currentIndex, setCurrentIndex] = useState(0);
   // Local answer selection per attempt so user can re-answer in Review Mistakes mode
   const [sessionAnswers, setSessionAnswers] = useState({});
+  const [openBoards, setOpenBoards] = useState({});
+  const [boardHasContent, setBoardHasContent] = useState({});
 
   const allQuestions = useMemo(() => deck.questions || [], [deck.questions]);
   const mistakeIds = useMemo(() => progress?.mistakeIds || [], [progress?.mistakeIds]);
@@ -216,6 +228,41 @@ export function Phase2Quiz({
                   </span>
                 )}
               </div>
+
+              {(() => {
+                const qKey = `${deck.id}:q:${activeQuestion.id}`;
+                const isBoardOpen = Boolean(openBoards[activeQuestion.id]);
+                const hasInk =
+                  boardHasContent[qKey] !== undefined
+                    ? boardHasContent[qKey]
+                    : hasSavedDrawing(qKey);
+                return (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenBoards((prev) => ({
+                        ...prev,
+                        [activeQuestion.id]: !prev[activeQuestion.id],
+                      }))
+                    }
+                    className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                      isBoardOpen
+                        ? 'bg-cyan-500/20 border-cyan-500 text-cyan-200'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                    }`}
+                    title="Toggle scratchpad for this question"
+                  >
+                    <PenLine className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{isBoardOpen ? 'Hide Board' : 'Scratchpad'}</span>
+                    {hasInk && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-emerald-400"
+                        title="Saved drawing"
+                      />
+                    )}
+                  </button>
+                );
+              })()}
             </div>
 
             {/* Multi-part Dialogue / Passage Stimulus */}
@@ -350,6 +397,25 @@ export function Phase2Quiz({
             )}
 
             {/* Question Navigation */}
+            {openBoards[activeQuestion.id] && (
+              <div className="pt-1 anim-swap">
+                <DrawingBoard
+                  storageKey={`${deck.id}:q:${activeQuestion.id}`}
+                  title={`${deck.title} Q${activeQuestion.questionNumber}`}
+                  heightClass="h-[280px] sm:h-[340px]"
+                  onChangeHasContent={(has) =>
+                    setBoardHasContent((prev) => ({
+                      ...prev,
+                      [`${deck.id}:q:${activeQuestion.id}`]: has,
+                    }))
+                  }
+                  onClose={() =>
+                    setOpenBoards((prev) => ({ ...prev, [activeQuestion.id]: false }))
+                  }
+                />
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
               <button
                 type="button"

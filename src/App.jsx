@@ -7,9 +7,11 @@ import {
   FolderOpen,
   GraduationCap,
   KeyRound,
+  PenLine,
   Plus,
 } from 'lucide-react';
 import { ChangelogModal } from './components/ChangelogModal.jsx';
+import { DrawingBoard } from './components/DrawingBoard.jsx';
 import { LibraryModal } from './components/LibraryModal.jsx';
 import { Phase1Learn } from './components/Phase1Learn.jsx';
 import { Phase2Quiz } from './components/Phase2Quiz.jsx';
@@ -73,6 +75,7 @@ export default function App() {
   const [libraryTab, setLibraryTab] = useState('topic'); // 'topic' | 'pdf'
   const [isTutorOpen, setIsTutorOpen] = useState(false);
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
+  const [isGlobalBoardOpen, setIsGlobalBoardOpen] = useState(false);
 
   // PDF generation & bonus states
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -569,6 +572,17 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setIsGlobalBoardOpen(true)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
+              aria-label="Open Global Whiteboard"
+              title="Global drawing board for this PDF / study deck"
+            >
+              <PenLine className="w-4 h-4 text-cyan-400" />
+              <span className="hidden sm:inline">Board</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsTutorOpen(true)}
               className="min-h-[44px] px-3.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
               aria-label="Open Ask AI"
@@ -766,6 +780,35 @@ export default function App() {
         isOpen={isChangelogOpen}
         onClose={() => setIsChangelogOpen(false)}
       />
+
+      {isGlobalBoardOpen && activeDeck && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm anim-backdrop">
+          <div
+            className="w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-3 sm:p-4 space-y-3 anim-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Global PDF Whiteboard"
+          >
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <PenLine className="w-4 h-4 text-cyan-400 shrink-0" />
+                  Global Whiteboard
+                </h2>
+                <p className="text-xs text-slate-400 truncate font-thai">
+                  Auto-saved for: {activeDeck.title}
+                </p>
+              </div>
+            </div>
+            <DrawingBoard
+              storageKey={`${activeDeck.id}:global`}
+              title={`${activeDeck.title} Board`}
+              heightClass="h-[68dvh] sm:h-[72dvh]"
+              onClose={() => setIsGlobalBoardOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (
