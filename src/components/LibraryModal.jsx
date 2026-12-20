@@ -406,7 +406,7 @@ export function LibraryModal({
               return (
                 <div
                   key={deck.id}
-                  className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden ${
                     isActive
                       ? 'bg-indigo-500/10 border-indigo-500/60'
                       : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
@@ -418,7 +418,7 @@ export function LibraryModal({
                       onSelectDeck(deck.id);
                       onClose();
                     }}
-                    className="flex-1 text-left min-h-[44px] flex items-start gap-3"
+                    className="flex-1 min-w-0 text-left min-h-[44px] flex items-start gap-3"
                   >
                     <div
                       className={`p-2 rounded-xl shrink-0 mt-0.5 ${
@@ -431,7 +431,7 @@ export function LibraryModal({
                         <BookOpen className="w-5 h-5" />
                       )}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="font-thai text-sm font-semibold text-white truncate">
                         {deck.title}
                       </div>

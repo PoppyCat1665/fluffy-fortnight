@@ -1,11 +1,26 @@
-export const APP_VERSION = 'v1.0';
+export const APP_VERSION = 'v1.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.1.0',
+    date: 'Dec 20, 2026',
+    title: 'In-App Changelog & Deck List Overflow Fix',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Fixed',
+        text: 'Long deck titles in the Offline Study Library now truncate cleanly with ellipsis (...) instead of pushing Export .json and Delete buttons off the card.',
+      },
+      {
+        type: 'Added',
+        text: 'In-app Changelog modal accessible by tapping the version badge in the header.',
+      },
+    ],
+  },
   {
     version: 'v1.0.0',
     date: 'Dec 20, 2026',
     title: 'Multi-Provider AI, Per-Deck Chat & Live Page Editing',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',
