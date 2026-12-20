@@ -22,6 +22,7 @@ import {
   generateBonusQuestions,
   generateStudyDeckFromPdf,
   generateStudyDeckFromTopic,
+  repairHtmlWidget,
 } from './services/geminiApi.js';
 import {
   exportDeckAsJson,
@@ -80,6 +81,9 @@ export default function App() {
 
   const [isGeneratingBonus, setIsGeneratingBonus] = useState(false);
   const [bonusError, setBonusError] = useState('');
+
+  const [fixingCardWidgetId, setFixingCardWidgetId] = useState(null);
+  const [cardWidgetFixErrors, setCardWidgetFixErrors] = useState({});
 
   const [toast, setToast] = useState('');
 
@@ -152,6 +156,181 @@ export default function App() {
       showToast('Reverted page edit');
     },
     [activeDeck?.id]
+  );
+
+  // Listen for runtime errors reported by widgets pinned on concept cards
+  useEffect(() => {
+    const handleCardWidgetMessage = (event) => {
+      const data = event?.data;
+      if (!data || data.type !== 'WIDGET_ERROR' || !data.widgetId) return;
+      const newErr = {
+        message: String(data.message || 'Unknown widget error'),
+        line: data.line ?? null,
+      };
+      setDecks((prev) =>
+        prev.map((d) => {
+          const hasMatch = d.conceptCards?.some((c) =>
+            c.widgets?.some((w) => w.id === data.widgetId)
+          );
+          if (!hasMatch) return d;
+          return {
+            ...d,
+            conceptCards: d.conceptCards.map((c) => ({
+              ...c,
+              widgets: (c.widgets || []).map((w) => {
+                if (w.id !== data.widgetId) return w;
+                const dup = (w.errors || []).some(
+                  (e) => e.message === newErr.message && e.line === newErr.line
+                );
+                return dup ? w : { ...w, errors: [...(w.errors || []), newErr] };
+              }),
+            })),
+          };
+        })
+      );
+    };
+    window.addEventListener('message', handleCardWidgetMessage);
+    return () => window.removeEventListener('message', handleCardWidgetMessage);
+  }, []);
+
+  const handlePinWidgetToCard = useCallback(
+    (widget) => {
+      if (!activeDeck || !activeCard || !widget) return;
+      const pinnedId = `pinned-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setDecks((prev) =>
+        prev.map((d) => {
+          if (d.id !== activeDeck.id) return d;
+          return {
+            ...d,
+            conceptCards: d.conceptCards.map((c) =>
+              c.id === activeCard.id
+                ? {
+                    ...c,
+                    widgets: [
+                      ...(c.widgets || []),
+                      {
+                        id: pinnedId,
+                        title: widget.title,
+                        html: widget.html,
+                        previousHtml: null,
+                        errors: [],
+                      },
+                    ],
+                  }
+                : c
+            ),
+          };
+        })
+      );
+      showToast(`Pinned "${widget.title}" to card!`);
+    },
+    [activeDeck, activeCard]
+  );
+
+  const handleRemoveCardWidget = useCallback(
+    (cardId, widgetId) => {
+      if (!activeDeck) return;
+      setDecks((prev) =>
+        prev.map((d) => {
+          if (d.id !== activeDeck.id) return d;
+          return {
+            ...d,
+            conceptCards: d.conceptCards.map((c) =>
+              c.id === cardId
+                ? { ...c, widgets: (c.widgets || []).filter((w) => w.id !== widgetId) }
+                : c
+            ),
+          };
+        })
+      );
+      showToast('Removed widget from card');
+    },
+    [activeDeck]
+  );
+
+  const handleFixCardWidget = useCallback(
+    async (cardId, widgetId, userNote) => {
+      if (!apiKey) {
+        setCardWidgetFixErrors((prev) => ({
+          ...prev,
+          [widgetId]: 'Please add an API key in Settings before using Fix HTML.',
+        }));
+        return false;
+      }
+      const targetCard = activeDeck?.conceptCards?.find((c) => c.id === cardId);
+      const widget = targetCard?.widgets?.find((w) => w.id === widgetId);
+      if (!widget) return false;
+
+      setFixingCardWidgetId(widgetId);
+      setCardWidgetFixErrors((prev) => ({ ...prev, [widgetId]: '' }));
+      try {
+        const fixedHtml = await repairHtmlWidget({
+          provider,
+          apiKey,
+          model,
+          html: widget.html,
+          errors: widget.errors || [],
+          userNote,
+        });
+        setDecks((prev) =>
+          prev.map((d) => {
+            if (d.id !== activeDeck.id) return d;
+            return {
+              ...d,
+              conceptCards: d.conceptCards.map((c) =>
+                c.id === cardId
+                  ? {
+                      ...c,
+                      widgets: (c.widgets || []).map((w) =>
+                        w.id === widgetId
+                          ? { ...w, previousHtml: w.html, html: fixedHtml, errors: [] }
+                          : w
+                      ),
+                    }
+                  : c
+              ),
+            };
+          })
+        );
+        return true;
+      } catch (err) {
+        setCardWidgetFixErrors((prev) => ({
+          ...prev,
+          [widgetId]: err.message || 'Failed to repair widget.',
+        }));
+        return false;
+      } finally {
+        setFixingCardWidgetId(null);
+      }
+    },
+    [activeDeck, apiKey, model, provider]
+  );
+
+  const handleUndoCardWidget = useCallback(
+    (cardId, widgetId) => {
+      if (!activeDeck) return;
+      setDecks((prev) =>
+        prev.map((d) => {
+          if (d.id !== activeDeck.id) return d;
+          return {
+            ...d,
+            conceptCards: d.conceptCards.map((c) =>
+              c.id === cardId
+                ? {
+                    ...c,
+                    widgets: (c.widgets || []).map((w) =>
+                      w.id === widgetId && w.previousHtml !== null
+                        ? { ...w, html: w.previousHtml, previousHtml: null, errors: [] }
+                        : w
+                    ),
+                  }
+                : c
+            ),
+          };
+        })
+      );
+    },
+    [activeDeck]
   );
 
   const handleChangeProvider = (nextProvider) => {
@@ -497,6 +676,11 @@ export default function App() {
             deck={activeDeck}
             activeCardIndex={activeCardIndex}
             onChangeCardIndex={setActiveCardIndex}
+            onFixCardWidget={handleFixCardWidget}
+            onUndoCardWidget={handleUndoCardWidget}
+            onRemoveCardWidget={handleRemoveCardWidget}
+            fixingWidgetId={fixingCardWidgetId}
+            cardWidgetFixErrors={cardWidgetFixErrors}
             onGoToQuiz={() => {
               setPhase('quiz');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -566,6 +750,7 @@ export default function App() {
           onClearMessages={handleClearTutorMessages}
           onApplyDeckPatch={handleApplyDeckPatch}
           onRestoreDeckSnapshot={handleRestoreDeckSnapshot}
+          onPinWidgetToCard={handlePinWidgetToCard}
           apiKey={apiKey}
           provider={provider}
           model={model}

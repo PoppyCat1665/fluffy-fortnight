@@ -138,6 +138,7 @@ export function TutorSlideOver({
   onClearMessages,
   onApplyDeckPatch,
   onRestoreDeckSnapshot,
+  onPinWidgetToCard,
   provider = 'gemini',
   apiKey,
   model,
@@ -499,6 +500,7 @@ export function TutorSlideOver({
                           widget={widget}
                           onFixWidget={handleFixWidget}
                           onUndoWidget={handleUndoWidget}
+                          onPinToCard={onPinWidgetToCard}
                           isFixing={fixingWidgetId === widget.id}
                           fixError={widgetFixErrors[widget.id] || ''}
                         />

@@ -459,14 +459,17 @@ Interactive HTML Widget & Animation Rules:
 const DECK_EDIT_SYSTEM_RULES = `
 Study Deck Live Editing Rules:
 - You have full access to the current study deck JSON below.
-- Whenever the student asks you to edit, add, remove, fix, translate, simplify, expand, or rewrite ANY part of the study pages (title, subject, summary, conceptCards, examTraps, miniDrills [dialogueClassifications, flashcards, trapPuzzles], or questions), include a fenced code block labeled \`\`\`deck-edit ... \`\`\` containing ONLY valid JSON in this exact shape:
+- Every item in \`conceptCards\` ALSO supports an optional \`widgets\` array for embedding interactive HTML animations/simulations directly onto the lesson page:
+  \`"widgets": [{ "id": "unique-id", "title": "Wave Simulation", "html": "<!DOCTYPE html>..." }]\`
+- Whenever the student asks you to edit, add, remove, fix, translate, simplify, expand, rewrite, OR embed an interactive HTML widget/animation into ANY part of the study pages (title, subject, summary, conceptCards [including widgets], examTraps, miniDrills [dialogueClassifications, flashcards, trapPuzzles], or questions), include a fenced code block labeled \`\`\`deck-edit ... \`\`\` containing ONLY valid JSON in this exact shape:
   {
     "summary": "Brief human-readable description of what changed",
     "patch": {
       // Include ONLY the top-level fields you are updating.
-      // When updating an array (e.g. conceptCards, questions, miniDrills.flashcards), include the COMPLETE updated array so nothing is accidentally lost.
+      // When updating an array (e.g. conceptCards, questions, miniDrills.flashcards), include the COMPLETE updated array so nothing is accidentally lost (preserve existing widgets on cards too).
     }
   }
+- When asked to put an HTML widget or animation onto a lesson card, DO NOT say cards only store text/LaTeX — embed it inside \`conceptCards[i].widgets\` using a \`\`\`deck-edit\`\`\` block!
 - Do NOT include a \`\`\`deck-edit\`\`\` block for normal Q&A unless the user actually asks to change/add/remove content in the study deck.
 - Properly escape LaTeX backslashes inside JSON strings (e.g. "\\\\frac", "\\\\theta").`;
 

@@ -247,6 +247,17 @@ export function validateAndNormalizeDeck(raw, meta = {}) {
               howToSpot: String(t?.howToSpot || ''),
             }))
           : [],
+        widgets: Array.isArray(c?.widgets)
+          ? c.widgets
+              .filter((w) => w && typeof w === 'object' && w.html)
+              .map((w, wIdx) => ({
+                id: String(w.id || `card-${idx + 1}-widget-${wIdx + 1}`),
+                title: String(w.title || `Interactive Widget ${wIdx + 1}`),
+                html: String(w.html),
+                previousHtml: typeof w.previousHtml === 'string' ? w.previousHtml : null,
+                errors: Array.isArray(w.errors) ? w.errors : [],
+              }))
+          : [],
       }))
     : [];
 

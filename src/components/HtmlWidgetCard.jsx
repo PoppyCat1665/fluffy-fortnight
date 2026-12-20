@@ -6,7 +6,9 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Pin,
   Sparkles,
+  Trash2,
   Undo2,
   Wrench,
   X,
@@ -21,6 +23,8 @@ export function HtmlWidgetCard({
   widget,
   onFixWidget,
   onUndoWidget,
+  onPinToCard,
+  onRemove,
   isFixing = false,
   fixError = '',
 }) {
@@ -143,6 +147,29 @@ export function HtmlWidgetCard({
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
+
+            {onPinToCard && (
+              <button
+                type="button"
+                onClick={() => onPinToCard(widget)}
+                className="min-h-[36px] px-2.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                title="Pin this widget directly onto the active lesson card"
+              >
+                <Pin className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Pin to Card</span>
+              </button>
+            )}
+
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(widget.id)}
+                className="min-h-[36px] px-2 rounded-lg bg-slate-800 hover:bg-rose-950/70 border border-slate-700 text-slate-400 hover:text-rose-300 text-xs inline-flex items-center justify-center transition-colors"
+                title="Remove widget from card"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

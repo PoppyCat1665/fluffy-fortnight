@@ -15,9 +15,20 @@ import {
   Target,
   XCircle,
 } from 'lucide-react';
+import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
 
-export function Phase1Learn({ deck, activeCardIndex, onChangeCardIndex, onGoToQuiz }) {
+export function Phase1Learn({
+  deck,
+  activeCardIndex,
+  onChangeCardIndex,
+  onGoToQuiz,
+  onFixCardWidget,
+  onUndoCardWidget,
+  onRemoveCardWidget,
+  fixingWidgetId,
+  cardWidgetFixErrors,
+}) {
   const [expandedTraps, setExpandedTraps] = useState({});
   const [activeDrillTab, setActiveDrillTab] = useState('dialogue'); // 'dialogue' | 'flashcards' | 'traps'
 
@@ -201,6 +212,29 @@ export function Phase1Learn({ deck, activeCardIndex, onChangeCardIndex, onGoToQu
                       </div>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {/* Embedded Interactive HTML Widgets / Animations */}
+            {activeCard.widgets?.length > 0 && (
+              <div className="space-y-3 pt-1">
+                <div className="text-xs font-semibold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" />
+                  Interactive Simulations &amp; Widgets ({activeCard.widgets.length})
+                </div>
+                <div className="space-y-3">
+                  {activeCard.widgets.map((widget) => (
+                    <HtmlWidgetCard
+                      key={widget.id}
+                      widget={widget}
+                      onFixWidget={(wId, note) => onFixCardWidget(activeCard.id, wId, note)}
+                      onUndoWidget={(wId) => onUndoCardWidget(activeCard.id, wId)}
+                      onRemove={(wId) => onRemoveCardWidget(activeCard.id, wId)}
+                      isFixing={fixingWidgetId === widget.id}
+                      fixError={cardWidgetFixErrors?.[widget.id] || ''}
+                    />
+                  ))}
                 </div>
               </div>
             )}
