@@ -1,11 +1,26 @@
-export const APP_VERSION = 'v1.6';
+export const APP_VERSION = 'v1.7';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.7.0',
+    date: 'Dec 20, 2026',
+    title: 'Full Markdown Formatting in Ask AI Chat',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Full Markdown rendering inside Ask AI replies: #–#### headings, **bold**, *italic*, ***bold italic***, ~~strikethrough~~, `inline code`, fenced code blocks, bullet/numbered lists, blockquotes, horizontal rules, and safe links.',
+      },
+      {
+        type: 'Improved',
+        text: 'Markdown formatting composes seamlessly with KaTeX LaTeX math and Thai underline tags.',
+      },
+    ],
+  },
   {
     version: 'v1.6.0',
     date: 'Dec 20, 2026',
     title: 'Silky Smooth Apple Pencil Strokes & Reliable Palm Rejection',
-    tag: 'Latest',
     changes: [
       {
         type: 'Improved',

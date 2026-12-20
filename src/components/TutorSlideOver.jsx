@@ -17,6 +17,7 @@ import { parseAssistantMessage, snapshotDeck } from '../services/deckEdit.js';
 import { askTutor, repairHtmlWidget } from '../services/geminiApi.js';
 import { ElapsedTimer } from './ElapsedTimer.jsx';
 import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
+import { MarkdownThaiText } from './MarkdownThaiText.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
 
 function ThoughtDropdown({ thoughts, durationLabel }) {
@@ -570,9 +571,9 @@ export function TutorSlideOver({
                   return (
                     <div
                       key={sIdx}
-                      className="max-w-[92%] rounded-2xl px-4 py-3 text-sm font-thai whitespace-pre-wrap leading-relaxed bg-slate-950 border border-slate-800 text-slate-200 rounded-bl-sm"
+                      className="max-w-[92%] rounded-2xl px-4 py-3 text-sm bg-slate-950 border border-slate-800 text-slate-200 rounded-bl-sm"
                     >
-                      <RichThaiText text={seg.content} />
+                      <MarkdownThaiText text={seg.content} />
                     </div>
                   );
                 })}
