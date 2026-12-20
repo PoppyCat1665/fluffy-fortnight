@@ -16,6 +16,19 @@ const STORAGE_PREFIX = 'studyforge_drawing_v1:';
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 
+// Ref-counted lock so multiple mounted boards safely disable iOS text selection
+let openBoardsCount = 0;
+function lockBodySelection() {
+  openBoardsCount += 1;
+  document.body.classList.add('is-drawing-open');
+}
+function unlockBodySelection() {
+  openBoardsCount = Math.max(0, openBoardsCount - 1);
+  if (openBoardsCount === 0) {
+    document.body.classList.remove('is-drawing-open');
+  }
+}
+
 const PEN_COLORS = [
   { id: 'white', value: '#f8fafc', label: 'White' },
   { id: 'cyan', value: '#38bdf8', label: 'Cyan' },
@@ -106,18 +119,47 @@ export function DrawingBoard({
     img.src = dataUrl;
   }, []);
 
-  // Size canvas sharply for HiDPI / iPad Retina and load saved drawing
+  // Disable iPadOS palm long-press text selection & callout while board is open
+  useEffect(() => {
+    lockBodySelection();
+    window.getSelection?.()?.removeAllRanges?.();
+    return () => unlockBodySelection();
+  }, []);
+
+  // Non-passive touchstart on viewport blocks iOS Safari magnifier/selection on palm contact
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const blockCallout = (e) => {
+      e.preventDefault();
+    };
+    viewport.addEventListener('touchstart', blockCallout, { passive: false });
+    viewport.addEventListener('touchmove', blockCallout, { passive: false });
+    return () => {
+      viewport.removeEventListener('touchstart', blockCallout);
+      viewport.removeEventListener('touchmove', blockCallout);
+    };
+  }, []);
+
+  // Size canvas sharply using layout clientWidth/clientHeight (immune to CSS scale animations)
   useEffect(() => {
     const canvas = canvasRef.current;
     const viewport = viewportRef.current;
     if (!canvas || !viewport) return;
 
     const resize = (preserveCurrent = false) => {
-      const snapshot = preserveCurrent ? canvas.toDataURL('image/png') : null;
-      const rect = viewport.getBoundingClientRect();
+      const width = viewport.clientWidth;
+      const height = viewport.clientHeight;
+      if (width <= 0 || height <= 0) return;
+
       const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const targetW = Math.floor(width * dpr);
+      const targetH = Math.floor(height * dpr);
+      if (preserveCurrent && canvas.width === targetW && canvas.height === targetH) return;
+
+      const snapshot = preserveCurrent && canvas.width > 0 ? canvas.toDataURL('image/png') : null;
+      canvas.width = Math.max(1, targetW);
+      canvas.height = Math.max(1, targetH);
       const ctx = canvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.lineCap = 'round';
@@ -145,19 +187,29 @@ export function DrawingBoard({
     updateView({ zoom: 1, panX: 0, panY: 0 });
     resize(false);
 
+    const observer =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize(true)) : null;
+    observer?.observe(viewport);
     const onWinResize = () => resize(true);
     window.addEventListener('resize', onWinResize);
-    return () => window.removeEventListener('resize', onWinResize);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', onWinResize);
+    };
   }, [storageKey, restoreFromDataUrl, onChangeHasContent, updateView]);
 
-  // Convert screen pointer coordinates into unzoomed canvas coordinates
+  // Map pointer straight into canvas logical space (exact 1:1 nib alignment at any zoom/pan/animation)
   const getCanvasPoint = (e) => {
-    const viewport = viewportRef.current;
-    const rect = viewport.getBoundingClientRect();
-    const { zoom, panX, panY } = viewRef.current;
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const logicalW = canvas.width / dpr;
+    const logicalH = canvas.height / dpr;
+    const scaleX = rect.width > 0 ? logicalW / rect.width : 1;
+    const scaleY = rect.height > 0 ? logicalH / rect.height : 1;
     return {
-      x: (e.clientX - rect.left - panX) / zoom,
-      y: (e.clientY - rect.top - panY) / zoom,
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
       pressure: e.pressure && e.pressure > 0 ? e.pressure : 0.5,
     };
   };

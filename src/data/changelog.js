@@ -1,11 +1,26 @@
-export const APP_VERSION = 'v1.7';
+export const APP_VERSION = 'v1.8';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.8.0',
+    date: 'Dec 20, 2026',
+    title: 'Exact Apple Pencil Alignment & iPad Palm Selection Lock',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Fixed',
+        text: 'Disabled iPadOS text selection and long-press callout across the page whenever a drawing board is open, plus non-passive touch handling on the canvas so resting your palm never selects text or interrupts your pen.',
+      },
+      {
+        type: 'Fixed',
+        text: 'Fixed Apple Pencil drawing offset by sizing the canvas via layout clientWidth/clientHeight with ResizeObserver and mapping pointer coordinates directly into canvas logical space (pixel-accurate at 100%, zoomed, or mid-animation).',
+      },
+    ],
+  },
   {
     version: 'v1.7.0',
     date: 'Dec 20, 2026',
     title: 'Full Markdown Formatting in Ask AI Chat',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',

@@ -201,6 +201,20 @@ button:not(:disabled):active {
   }
 }
 
+/* Prevent iPadOS palm long-press text selection & callout while drawing board is open */
+body.is-drawing-open,
+body.is-drawing-open * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+body.is-drawing-open input,
+body.is-drawing-open textarea {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
 /* KaTeX dark-mode & iPad overflow polish */
 .katex {
   font-size: 1.05em;
