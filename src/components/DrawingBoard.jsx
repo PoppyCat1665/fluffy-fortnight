@@ -3,16 +3,18 @@ import {
   Download,
   Eraser,
   Grid3X3,
-  Hand,
   Highlighter,
   PenLine,
   Trash2,
   Undo2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 const STORAGE_PREFIX = 'studyforge_drawing_v1:';
-const PALM_REJECTION_KEY = 'studyforge_palm_rejection_v1';
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 4;
 
 const PEN_COLORS = [
   { id: 'white', value: '#f8fafc', label: 'White' },
@@ -29,6 +31,18 @@ const BRUSH_SIZES = [
   { id: 'lg', size: 10, label: 'Bold' },
 ];
 
+function clamp(val, min, max) {
+  return Math.min(max, Math.max(min, val));
+}
+
+function getTouchDistance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function getTouchMidpoint(a, b) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
 export function DrawingBoard({
   storageKey,
   title = 'Scratchpad',
@@ -37,36 +51,31 @@ export function DrawingBoard({
   onClose,
 }) {
   const canvasRef = useRef(null);
-  const containerRef = useRef(null);
+  const viewportRef = useRef(null);
   const isDrawingRef = useRef(false);
   const activePointerIdRef = useRef(null);
   const lastPointRef = useRef(null);
   const historyRef = useRef([]);
+
+  // Automatic palm rejection: once an Apple Pencil / stylus is detected, ignore single-touch ink
+  const penDetectedRef = useRef(false);
+
+  // Two-finger pinch-zoom & pan tracking
+  const activeTouchesRef = useRef(new Map());
+  const pinchStartRef = useRef(null);
+  const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
 
   const [tool, setTool] = useState('pen'); // 'pen' | 'highlighter' | 'eraser'
   const [color, setColor] = useState('#38bdf8');
   const [brushSize, setBrushSize] = useState(5);
   const [bgStyle, setBgStyle] = useState('grid'); // 'grid' | 'dots' | 'blank'
   const [canUndo, setCanUndo] = useState(false);
-  const [palmRejection, setPalmRejection] = useState(() => {
-    try {
-      return localStorage.getItem(PALM_REJECTION_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [view, setView] = useState({ zoom: 1, panX: 0, panY: 0 });
 
-  const togglePalmRejection = () => {
-    setPalmRejection((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(PALM_REJECTION_KEY, String(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  };
+  const updateView = useCallback((next) => {
+    viewRef.current = next;
+    setView(next);
+  }, []);
 
   const saveCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -100,12 +109,12 @@ export function DrawingBoard({
   // Size canvas sharply for HiDPI / iPad Retina and load saved drawing
   useEffect(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    const viewport = viewportRef.current;
+    if (!canvas || !viewport) return;
 
     const resize = (preserveCurrent = false) => {
       const snapshot = preserveCurrent ? canvas.toDataURL('image/png') : null;
-      const rect = container.getBoundingClientRect();
+      const rect = viewport.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
@@ -133,19 +142,22 @@ export function DrawingBoard({
 
     historyRef.current = [];
     setCanUndo(false);
+    updateView({ zoom: 1, panX: 0, panY: 0 });
     resize(false);
 
     const onWinResize = () => resize(true);
     window.addEventListener('resize', onWinResize);
     return () => window.removeEventListener('resize', onWinResize);
-  }, [storageKey, restoreFromDataUrl, onChangeHasContent]);
+  }, [storageKey, restoreFromDataUrl, onChangeHasContent, updateView]);
 
-  const getPoint = (e) => {
-    const canvas = canvasRef.current;
-    const rect = canvas.getBoundingClientRect();
+  // Convert screen pointer coordinates into unzoomed canvas coordinates
+  const getCanvasPoint = (e) => {
+    const viewport = viewportRef.current;
+    const rect = viewport.getBoundingClientRect();
+    const { zoom, panX, panY } = viewRef.current;
     return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
+      x: (e.clientX - rect.left - panX) / zoom,
+      y: (e.clientY - rect.top - panY) / zoom,
       pressure: e.pressure && e.pressure > 0 ? e.pressure : 0.5,
     };
   };
@@ -163,12 +175,76 @@ export function DrawingBoard({
     }
   };
 
+  const handleZoomBy = (factor) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const { zoom, panX, panY } = viewRef.current;
+    const nextZoom = clamp(Number((zoom * factor).toFixed(2)), MIN_ZOOM, MAX_ZOOM);
+    const scale = nextZoom / zoom;
+    updateView({
+      zoom: nextZoom,
+      panX: cx - (cx - panX) * scale,
+      panY: cy - (cy - panY) * scale,
+    });
+  };
+
+  const handleResetZoom = () => {
+    updateView({ zoom: 1, panX: 0, panY: 0 });
+  };
+
+  const handleWheel = (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    const { zoom, panX, panY } = viewRef.current;
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const nextZoom = clamp(zoom * factor, MIN_ZOOM, MAX_ZOOM);
+    const scale = nextZoom / zoom;
+    updateView({
+      zoom: nextZoom,
+      panX: cx - (cx - panX) * scale,
+      panY: cy - (cy - panY) * scale,
+    });
+  };
+
   const handlePointerDown = (e) => {
+    const viewport = viewportRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    // Palm rejection: ignore touch when Pencil-Only mode is enabled
-    if (palmRejection && e.pointerType === 'touch') return;
-    // Ignore secondary touches (e.g. palm landing while drawing)
+    if (!viewport || !canvas) return;
+
+    // Auto-detect Apple Pencil / stylus
+    if (e.pointerType === 'pen') {
+      penDetectedRef.current = true;
+    }
+
+    // Track touch pointers for 2-finger pinch-zoom & pan
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2) {
+        // Cancel any active touch stroke when pinching
+        isDrawingRef.current = false;
+        activePointerIdRef.current = null;
+        lastPointRef.current = null;
+        const pts = Array.from(activeTouchesRef.current.values());
+        pinchStartRef.current = {
+          dist: getTouchDistance(pts[0], pts[1]),
+          mid: getTouchMidpoint(pts[0], pts[1]),
+          view: { ...viewRef.current },
+        };
+        return;
+      }
+      // Automatic palm rejection: once a pen is detected, single touch never draws
+      if (penDetectedRef.current) return;
+    }
+
+    // Ignore secondary pointers landing mid-stroke (multi-touch palm rejection)
     if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
 
     e.preventDefault();
@@ -176,9 +252,8 @@ export function DrawingBoard({
     canvas.setPointerCapture?.(e.pointerId);
     pushHistory();
     isDrawingRef.current = true;
-    lastPointRef.current = getPoint(e);
+    lastPointRef.current = getCanvasPoint(e);
 
-    // Draw a single dot for quick taps
     const ctx = canvas.getContext('2d');
     const pt = lastPointRef.current;
     ctx.save();
@@ -206,16 +281,42 @@ export function DrawingBoard({
   };
 
   const handlePointerMove = (e) => {
+    if (e.pointerType === 'touch' && activeTouchesRef.current.has(e.pointerId)) {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2 && pinchStartRef.current) {
+        e.preventDefault();
+        const viewport = viewportRef.current;
+        const rect = viewport.getBoundingClientRect();
+        const pts = Array.from(activeTouchesRef.current.values());
+        const dist = getTouchDistance(pts[0], pts[1]);
+        const mid = getTouchMidpoint(pts[0], pts[1]);
+        const start = pinchStartRef.current;
+        const nextZoom = clamp(start.view.zoom * (dist / (start.dist || 1)), MIN_ZOOM, MAX_ZOOM);
+        const scale = nextZoom / start.view.zoom;
+        const startLocalX = start.mid.x - rect.left;
+        const startLocalY = start.mid.y - rect.top;
+        const midLocalX = mid.x - rect.left;
+        const midLocalY = mid.y - rect.top;
+        updateView({
+          zoom: nextZoom,
+          panX: midLocalX - (startLocalX - start.view.panX) * scale,
+          panY: midLocalY - (startLocalY - start.view.panY) * scale,
+        });
+        return;
+      }
+      if (penDetectedRef.current) return;
+    }
+
     if (!isDrawingRef.current) return;
     if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
-    if (palmRejection && e.pointerType === 'touch') return;
+
     const canvas = canvasRef.current;
     if (!canvas) return;
     e.preventDefault();
 
     const ctx = canvas.getContext('2d');
     const prev = lastPointRef.current;
-    const curr = getPoint(e);
+    const curr = getCanvasPoint(e);
 
     ctx.save();
     ctx.lineCap = 'round';
@@ -247,7 +348,17 @@ export function DrawingBoard({
   };
 
   const handlePointerUp = (e) => {
-    if (activePointerIdRef.current !== null && e?.pointerId !== undefined && e.pointerId !== activePointerIdRef.current) {
+    if (e?.pointerType === 'touch') {
+      activeTouchesRef.current.delete(e.pointerId);
+      if (activeTouchesRef.current.size < 2) {
+        pinchStartRef.current = null;
+      }
+    }
+    if (
+      activePointerIdRef.current !== null &&
+      e?.pointerId !== undefined &&
+      e.pointerId !== activePointerIdRef.current
+    ) {
       return;
     }
     if (!isDrawingRef.current) return;
@@ -290,7 +401,6 @@ export function DrawingBoard({
   const handleDownload = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // Composite over dark background so exported PNG looks clean
     const out = document.createElement('canvas');
     out.width = canvas.width;
     out.height = canvas.height;
@@ -414,27 +524,37 @@ export function DrawingBoard({
           </div>
         </div>
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={togglePalmRejection}
-            className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 ${
-              palmRejection
-                ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
-            }`}
-            title={
-              palmRejection
-                ? 'Palm rejection ON (Apple Pencil / mouse only)'
-                : 'Palm rejection OFF (touch + pencil allowed)'
-            }
-          >
-            <Hand className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">
-              {palmRejection ? 'Pencil Only' : 'Palm Reject'}
-            </span>
-          </button>
+        {/* Right Actions: Zoom + Canvas Actions */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Zoom Controls */}
+          <div className="flex items-center rounded-lg border border-slate-700 bg-slate-800 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => handleZoomBy(0.8)}
+              className="min-h-[36px] px-2 hover:bg-slate-700 text-slate-200"
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleResetZoom}
+              className="min-h-[36px] px-2 text-[11px] font-mono text-slate-200 hover:bg-slate-700 border-x border-slate-700 min-w-[46px]"
+              title="Reset zoom to 100%"
+            >
+              {Math.round(view.zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => handleZoomBy(1.25)}
+              className="min-h-[36px] px-2 hover:bg-slate-700 text-slate-200"
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           <button
             type="button"
@@ -489,21 +609,29 @@ export function DrawingBoard({
         </div>
       </div>
 
-      {/* Canvas Surface */}
+      {/* Zoomable & Pannable Canvas Viewport */}
       <div
-        ref={containerRef}
-        className={`relative w-full ${heightClass} bg-[#0b101d] select-none`}
-        style={bgPatternStyle}
+        ref={viewportRef}
+        onWheel={handleWheel}
+        className={`relative w-full ${heightClass} bg-[#060a13] overflow-hidden select-none touch-none`}
       >
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onPointerLeave={handlePointerUp}
-          className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
-        />
+        <div
+          className="absolute inset-0 origin-top-left will-change-transform bg-[#0b101d]"
+          style={{
+            ...bgPatternStyle,
+            transform: `translate3d(${view.panX}px, ${view.panY}px, 0) scale(${view.zoom})`,
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onPointerLeave={handlePointerUp}
+            className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
+          />
+        </div>
       </div>
     </div>
   );

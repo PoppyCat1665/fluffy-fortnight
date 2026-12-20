@@ -13,7 +13,7 @@ export const CHANGELOG_ENTRIES = [
       },
       {
         type: 'Added',
-        text: 'Apple Pencil palm rejection: active multi-touch rejection during strokes plus a persistent "Pencil Only" toggle that ignores palm/touch input.',
+        text: 'Automatic Apple Pencil palm rejection (no toggle needed — ignores palm/single-touch once stylus is detected) plus 2-finger pinch-to-zoom/pan and toolbar zoom controls (50%–400%).',
       },
       {
         type: 'Added',
