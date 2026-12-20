@@ -3,30 +3,219 @@ import { validateAndNormalizeDeck } from './studySchema.js';
 export const STORAGE_KEYS = {
   API_KEY: 'studyforge_gemini_api_key',
   MODEL: 'studyforge_gemini_model',
+  PROVIDER: 'studyforge_active_provider_v1',
+  PROVIDER_KEYS: 'studyforge_provider_keys_v1',
+  PROVIDER_MODELS: 'studyforge_provider_models_v1',
   DECKS: 'studyforge_decks_v1',
   ACTIVE_DECK_ID: 'studyforge_active_deck_id',
   PROGRESS: 'studyforge_progress_v1',
 };
 
-export const MODEL_OPTIONS = [
+export const PROVIDERS = [
   {
-    id: 'gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash',
-    description: 'Default · Best balance of PDF vision accuracy and speed',
+    id: 'gemini',
+    name: 'Google Gemini',
+    shortName: 'Gemini',
+    placeholder: 'AIzaSy...',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    defaultModel: 'gemini-4-neon',
+    supportsNativePdf: true,
+    models: [
+      {
+        id: 'gemini-4-neon',
+        label: 'Gemini 4 Neon',
+        description: 'Latest default · Best balance of depth, speed & PDF vision',
+      },
+      {
+        id: 'gemini-4-carbon',
+        label: 'Gemini 4 Carbon',
+        description: 'Flagship reasoning for complex exams & multi-part traps',
+      },
+      {
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        description: 'Fast everyday coding, HTML widgets & tutoring',
+      },
+      {
+        id: 'gemini-3.8-flash',
+        label: 'Gemini 3.8 Flash',
+        description: 'Fast & budget-friendly multimodal worksheets',
+      },
+      {
+        id: 'gemini-3.5-flash-lite',
+        label: 'Gemini 3.5 Flash-Lite',
+        description: 'Ultra-fast & lowest token cost',
+      },
+    ],
   },
   {
-    id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite',
-    description: 'Ultra-fast & lowest token cost for quick worksheets',
+    id: 'openai',
+    name: 'OpenAI',
+    shortName: 'OpenAI',
+    placeholder: 'sk-...',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    defaultModel: 'gpt-6.2-sol',
+    supportsNativePdf: true,
+    models: [
+      {
+        id: 'gpt-6.2-sol',
+        label: 'GPT-6.2 Sol',
+        description: 'Balanced workhorse · Great for study decks & tutoring',
+      },
+      {
+        id: 'gpt-6.3-astra',
+        label: 'GPT-6.3 Astra',
+        description: 'Flagship reasoning for hard math & science problems',
+      },
+      {
+        id: 'gpt-6.1-terra',
+        label: 'GPT-6.1 Terra',
+        description: 'Fast visual reasoning & interactive widgets',
+      },
+      {
+        id: 'gpt-6-luna',
+        label: 'GPT-6 Luna',
+        description: 'Fast & cost-effective for quick reviews',
+      },
+    ],
   },
   {
-    id: 'gemini-4-hydrogen',
-    label: 'Gemini 4 Hydrogen',
-    description: 'Deep reasoning for complex multi-part exam traps',
+    id: 'anthropic',
+    name: 'Anthropic Claude',
+    shortName: 'Claude',
+    placeholder: 'sk-ant-...',
+    keyUrl: 'https://console.anthropic.com/settings/keys',
+    defaultModel: 'claude-sonnet-5-5',
+    supportsNativePdf: true,
+    models: [
+      {
+        id: 'claude-sonnet-5-5',
+        label: 'Claude Sonnet 5.5',
+        description: 'Best balance of speed, clarity & HTML widget quality',
+      },
+      {
+        id: 'claude-opus-5-5',
+        label: 'Claude Opus 5.5',
+        description: 'Deep reasoning for dense worksheets & tutoring',
+      },
+      {
+        id: 'claude-fable-5-2',
+        label: 'Claude Fable 5.2',
+        description: 'Premier technical & scientific reasoning',
+      },
+      {
+        id: 'claude-haiku-5-5',
+        label: 'Claude Haiku 5.5',
+        description: 'Ultra-fast & lightweight Q&A',
+      },
+    ],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    shortName: 'OpenRouter',
+    placeholder: 'sk-or-v1-...',
+    keyUrl: 'https://openrouter.ai/keys',
+    defaultModel: 'google/gemini-4-neon',
+    supportsNativePdf: false,
+    models: [
+      {
+        id: 'google/gemini-4-neon',
+        label: 'Gemini 4 Neon (via OR)',
+        description: 'Fast multimodal & structured output',
+      },
+      {
+        id: 'openai/gpt-6.2-sol',
+        label: 'GPT-6.2 Sol (via OR)',
+        description: 'Balanced reasoning & clear explanations',
+      },
+      {
+        id: 'anthropic/claude-sonnet-5.5',
+        label: 'Claude Sonnet 5.5 (via OR)',
+        description: 'Strong HTML animations & teaching flow',
+      },
+    ],
   },
 ];
 
-export const DEFAULT_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_PROVIDER = 'gemini';
+export const MODEL_OPTIONS = PROVIDERS[0].models;
+export const DEFAULT_MODEL = PROVIDERS[0].defaultModel;
+
+export function getProviderMeta(providerId) {
+  return PROVIDERS.find((p) => p.id === providerId) || PROVIDERS[0];
+}
+
+export function loadProvider() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.PROVIDER);
+    if (saved && PROVIDERS.some((p) => p.id === saved)) return saved;
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_PROVIDER;
+}
+
+export function saveProvider(providerId) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PROVIDER, providerId);
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadProviderKeys() {
+  const keys = {};
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PROVIDER_KEYS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') Object.assign(keys, parsed);
+    }
+    // Migrate legacy single Gemini key seamlessly
+    const legacy = localStorage.getItem(STORAGE_KEYS.API_KEY);
+    if (legacy && !keys.gemini) keys.gemini = legacy;
+  } catch {
+    // Ignore
+  }
+  return keys;
+}
+
+export function saveProviderKeys(keys) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PROVIDER_KEYS, JSON.stringify(keys));
+    if (keys.gemini) {
+      localStorage.setItem(STORAGE_KEYS.API_KEY, keys.gemini);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.API_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadProviderModels() {
+  const defaults = {};
+  for (const p of PROVIDERS) defaults[p.id] = p.defaultModel;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PROVIDER_MODELS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') Object.assign(defaults, parsed);
+    }
+  } catch {
+    // Ignore
+  }
+  return defaults;
+}
+
+export function saveProviderModels(modelsMap) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PROVIDER_MODELS, JSON.stringify(modelsMap));
+  } catch {
+    // Ignore
+  }
+}
 
 export function loadApiKey() {
   try {

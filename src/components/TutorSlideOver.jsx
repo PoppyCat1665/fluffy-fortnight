@@ -1,26 +1,148 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Loader2, Send, Sparkles, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bot,
+  Check,
+  FilePenLine,
+  Loader2,
+  Send,
+  Sparkles,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { parseAssistantMessage, snapshotDeck } from '../services/deckEdit.js';
 import { askTutor, repairHtmlWidget } from '../services/geminiApi.js';
-import { parseHtmlWidgets } from '../services/htmlWidget.js';
 import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
 
 const STARTER_PROMPTS = [
   'สรุปจุดหลอกของเรื่องนี้แบบสั้นๆ',
-  'ขอตัวอย่างประโยคที่ชอบออกสอบและหลอกบ่อย',
-  'อธิบายหลักการนี้ให้เข้าใจง่ายขึ้นหน่อย',
+  'Add 1 more harder practice question with exam traps',
+  'Simplify the explanations on the concept cards',
 ];
+
+function DeckEditCard({ edit, onApply, onDiscard, onUndo }) {
+  return (
+    <div
+      className={`w-full rounded-2xl border p-3.5 space-y-3 ${
+        edit.status === 'applied'
+          ? 'bg-emerald-950/25 border-emerald-500/40'
+          : edit.status === 'error'
+          ? 'bg-rose-950/30 border-rose-500/40'
+          : edit.status === 'discarded' || edit.status === 'undone'
+          ? 'bg-slate-950/60 border-slate-800 opacity-75'
+          : 'bg-indigo-950/30 border-indigo-500/45'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0">
+          <div
+            className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${
+              edit.status === 'applied'
+                ? 'bg-emerald-500/15 text-emerald-400'
+                : edit.status === 'error'
+                ? 'bg-rose-500/15 text-rose-400'
+                : 'bg-indigo-500/15 text-indigo-300'
+            }`}
+          >
+            <FilePenLine className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              {edit.status === 'applied'
+                ? 'Page Edit Applied'
+                : edit.status === 'discarded'
+                ? 'Edit Discarded'
+                : edit.status === 'undone'
+                ? 'Edit Undone'
+                : edit.status === 'error'
+                ? 'Invalid Edit Block'
+                : 'Proposed Page Edit'}
+            </div>
+            <p className="text-xs sm:text-sm text-white font-thai mt-0.5">
+              <RichThaiText text={edit.error || edit.summary} />
+            </p>
+          </div>
+        </div>
+
+        {edit.status === 'applied' && (
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1">
+            <Check className="w-3 h-3" />
+            Applied
+          </span>
+        )}
+      </div>
+
+      {edit.affectedSections?.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {edit.affectedSections.map((sec) => (
+            <span
+              key={sec}
+              className="px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/80 text-[11px] text-cyan-300"
+            >
+              {sec}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {edit.status === 'pending' && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onApply(edit.id)}
+            className="min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Check className="w-3.5 h-3.5" />
+            Apply Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => onDiscard(edit.id)}
+            className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition-colors"
+          >
+            Discard
+          </button>
+        </div>
+      )}
+
+      {edit.status === 'applied' && edit.previousSnapshot && (
+        <button
+          type="button"
+          onClick={() => onUndo(edit.id)}
+          className="min-h-[38px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+        >
+          <Undo2 className="w-3.5 h-3.5 text-cyan-400" />
+          Undo Edit
+        </button>
+      )}
+
+      {edit.status === 'error' && (
+        <div className="flex items-center gap-1.5 text-[11px] text-rose-300">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          Ask the AI to retry the edit with valid JSON.
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function TutorSlideOver({
   isOpen,
   onClose,
   deck,
   activeCard,
+  messages,
+  onUpdateMessages,
+  onClearMessages,
+  onApplyDeckPatch,
+  onRestoreDeckSnapshot,
+  provider = 'gemini',
   apiKey,
   model,
   onOpenSettings,
 }) {
-  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -29,8 +151,10 @@ export function TutorSlideOver({
   const bottomRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+    if (isOpen) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isLoading, isOpen]);
 
   // Listen for runtime errors reported by sandboxed HTML widget iframes
   useEffect(() => {
@@ -43,7 +167,7 @@ export function TutorSlideOver({
         line: data.line ?? null,
       };
 
-      setMessages((prev) =>
+      onUpdateMessages((prev) =>
         prev.map((msg) => {
           if (!msg.widgets || !msg.widgets.some((w) => w.id === data.widgetId)) {
             return msg;
@@ -65,7 +189,7 @@ export function TutorSlideOver({
 
     window.addEventListener('message', handleWidgetMessage);
     return () => window.removeEventListener('message', handleWidgetMessage);
-  }, []);
+  }, [onUpdateMessages]);
 
   if (!isOpen) return null;
 
@@ -75,6 +199,80 @@ export function TutorSlideOver({
       if (found) return found;
     }
     return null;
+  };
+
+  const findEditById = (editId) => {
+    for (const msg of messages) {
+      const found = msg.deckEdits?.find((e) => e.id === editId);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const handleApplyEdit = (editId) => {
+    const edit = findEditById(editId);
+    if (!edit || !edit.patch) return;
+
+    const previousSnapshot = snapshotDeck(deck);
+    try {
+      onApplyDeckPatch(edit.patch);
+      onUpdateMessages((prev) =>
+        prev.map((msg) => {
+          if (!msg.deckEdits?.some((e) => e.id === editId)) return msg;
+          return {
+            ...msg,
+            deckEdits: msg.deckEdits.map((e) =>
+              e.id === editId ? { ...e, status: 'applied', previousSnapshot } : e
+            ),
+          };
+        })
+      );
+    } catch (err) {
+      onUpdateMessages((prev) =>
+        prev.map((msg) => {
+          if (!msg.deckEdits?.some((e) => e.id === editId)) return msg;
+          return {
+            ...msg,
+            deckEdits: msg.deckEdits.map((e) =>
+              e.id === editId
+                ? { ...e, status: 'error', error: err.message || 'Could not apply patch.' }
+                : e
+            ),
+          };
+        })
+      );
+    }
+  };
+
+  const handleDiscardEdit = (editId) => {
+    onUpdateMessages((prev) =>
+      prev.map((msg) => {
+        if (!msg.deckEdits?.some((e) => e.id === editId)) return msg;
+        return {
+          ...msg,
+          deckEdits: msg.deckEdits.map((e) =>
+            e.id === editId ? { ...e, status: 'discarded' } : e
+          ),
+        };
+      })
+    );
+  };
+
+  const handleUndoEdit = (editId) => {
+    const edit = findEditById(editId);
+    if (!edit?.previousSnapshot) return;
+    onRestoreDeckSnapshot(edit.previousSnapshot);
+    onUpdateMessages((prev) =>
+      prev.map((msg) => {
+        if (!msg.deckEdits?.some((e) => e.id === editId)) return msg;
+        return {
+          ...msg,
+          deckEdits: msg.deckEdits.map((e) =>
+            e.id === editId ? { ...e, status: 'undone', previousSnapshot: null } : e
+          ),
+        };
+      })
+    );
   };
 
   const handleFixWidget = async (widgetId, userNote) => {
@@ -94,6 +292,7 @@ export function TutorSlideOver({
 
     try {
       const fixedHtml = await repairHtmlWidget({
+        provider,
         apiKey,
         model,
         html: widget.html,
@@ -101,7 +300,7 @@ export function TutorSlideOver({
         userNote,
       });
 
-      setMessages((prev) =>
+      onUpdateMessages((prev) =>
         prev.map((msg) => {
           if (!msg.widgets?.some((w) => w.id === widgetId)) return msg;
           return {
@@ -132,7 +331,7 @@ export function TutorSlideOver({
   };
 
   const handleUndoWidget = (widgetId) => {
-    setMessages((prev) =>
+    onUpdateMessages((prev) =>
       prev.map((msg) => {
         if (!msg.widgets?.some((w) => w.id === widgetId)) return msg;
         return {
@@ -164,12 +363,13 @@ export function TutorSlideOver({
     setError('');
     const userMsg = { id: `u-${Date.now()}`, role: 'user', content: trimmed };
     const nextMessages = [...messages, userMsg];
-    setMessages(nextMessages);
+    onUpdateMessages(() => nextMessages);
     setInput('');
     setIsLoading(true);
 
     try {
       const reply = await askTutor({
+        provider,
         apiKey,
         model,
         deck,
@@ -177,8 +377,8 @@ export function TutorSlideOver({
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
       });
       const assistantId = `a-${Date.now()}`;
-      const { segments, widgets } = parseHtmlWidgets(reply, assistantId);
-      setMessages((prev) => [
+      const { segments, widgets, deckEdits } = parseAssistantMessage(reply, assistantId);
+      onUpdateMessages((prev) => [
         ...prev,
         {
           id: assistantId,
@@ -186,6 +386,7 @@ export function TutorSlideOver({
           content: reply,
           segments,
           widgets,
+          deckEdits,
         },
       ]);
     } catch (err) {
@@ -201,28 +402,42 @@ export function TutorSlideOver({
         className="w-full max-w-xl bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl"
         role="dialog"
         aria-modal="true"
-        aria-label="Ask the Tutor"
+        aria-label="Ask AI"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-400 shrink-0">
               <Bot className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-white">Ask the Tutor</h2>
+              <h2 className="text-base font-semibold text-white">Ask AI</h2>
               <p className="text-xs text-slate-400 truncate font-thai">
-                {activeCard ? `หัวข้อ: ${activeCard.title}` : deck.title}
+                Saved for: {deck.title}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800"
-            aria-label="Close tutor"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearMessages}
+                className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-rose-950/60 hover:text-rose-300 text-slate-300 text-xs font-medium inline-flex items-center gap-1.5 border border-slate-700 transition-colors"
+                title="Clear saved chat for this deck"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800"
+              aria-label="Close Ask AI"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Messages */}
@@ -230,20 +445,18 @@ export function TutorSlideOver({
           {messages.length === 0 && (
             <div className="space-y-4 py-4">
               <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 text-sm text-slate-300 font-thai leading-relaxed">
-                สวัสดี! ถามข้อสงสัยเกี่ยวกับ{' '}
-                <span className="text-indigo-300 font-medium">{deck.title}</span>{' '}
-                {activeCard ? (
-                  <>
-                    หรือการ์ด <span className="text-cyan-300 font-medium">{activeCard.title}</span>{' '}
-                  </>
-                ) : null}
-                ได้เลย
+                Ask questions about{' '}
+                <span className="text-indigo-300 font-medium">{deck.title}</span>, request{' '}
+                <span className="text-cyan-300 font-medium">interactive animations/widgets</span>,
+                or tell me to{' '}
+                <span className="text-emerald-300 font-medium">edit your study pages</span> (add
+                questions, simplify cards, translate, etc.). Chats auto-save per deck!
               </div>
 
               <div className="space-y-2">
                 <div className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                  คำถามแนะนำ
+                  Try asking
                 </div>
                 {STARTER_PROMPTS.map((p) => (
                   <button
@@ -272,6 +485,7 @@ export function TutorSlideOver({
 
             const segments = m.segments || [{ type: 'text', content: m.content }];
             const widgetsById = Object.fromEntries((m.widgets || []).map((w) => [w.id, w]));
+            const editsById = Object.fromEntries((m.deckEdits || []).map((e) => [e.id, e]));
 
             return (
               <div key={m.id || idx} className="flex flex-col items-start gap-3">
@@ -292,6 +506,20 @@ export function TutorSlideOver({
                     );
                   }
 
+                  if (seg.type === 'deck-edit') {
+                    const edit = editsById[seg.editId];
+                    if (!edit) return null;
+                    return (
+                      <DeckEditCard
+                        key={seg.editId}
+                        edit={edit}
+                        onApply={handleApplyEdit}
+                        onDiscard={handleDiscardEdit}
+                        onUndo={handleUndoEdit}
+                      />
+                    );
+                  }
+
                   return (
                     <div
                       key={sIdx}
@@ -309,7 +537,7 @@ export function TutorSlideOver({
             <div className="flex justify-start">
               <div className="rounded-2xl px-4 py-3 bg-slate-950 border border-slate-800 text-slate-400 text-sm flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
-                กำลังคิดคำอธิบาย...
+                Thinking...
               </div>
             </div>
           )}
@@ -346,7 +574,7 @@ export function TutorSlideOver({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="พิมพ์คำถามที่สงสัย..."
+            placeholder="Ask a question or say e.g. 'add 2 more questions'..."
             className="flex-1 min-h-[44px] px-4 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white placeholder:text-slate-500 font-thai focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
           <button

@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -18,7 +17,7 @@ import {
 } from 'lucide-react';
 import { RichThaiText } from './RichThaiText.jsx';
 
-export function Phase1Learn({ deck, activeCardIndex, onChangeCardIndex, onOpenTutor, onGoToQuiz }) {
+export function Phase1Learn({ deck, activeCardIndex, onChangeCardIndex, onGoToQuiz }) {
   const [expandedTraps, setExpandedTraps] = useState({});
   const [activeDrillTab, setActiveDrillTab] = useState('dialogue'); // 'dialogue' | 'flashcards' | 'traps'
 
@@ -81,15 +80,6 @@ export function Phase1Learn({ deck, activeCardIndex, onChangeCardIndex, onOpenTu
               Swipe or tap through core concepts before taking the practice test
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenTutor}
-            className="min-h-[44px] px-4 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
-          >
-            <Bot className="w-4 h-4 text-indigo-400" />
-            Ask Tutor
-          </button>
         </div>
 
         {/* Card Step Pills */}

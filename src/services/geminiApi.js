@@ -7,6 +7,212 @@ import {
 } from './studySchema.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
+const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+
+function parseJsonFromResponse(text) {
+  const trimmed = String(text || '').trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const fenced = trimmed.match(/```(?:json)?\s*\r?\n([\s\S]*?)```/i);
+    if (fenced?.[1]) {
+      return JSON.parse(fenced[1].trim());
+    }
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1));
+    }
+    throw new Error('AI returned malformed JSON. Please try again or switch models.');
+  }
+}
+
+async function callProvider({
+  provider = 'gemini',
+  apiKey,
+  model,
+  systemInstruction = '',
+  messages = [],
+  pdf = null, // { base64, fileName }
+  jsonSchema = null,
+  temperature = 0.3,
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error(`Please add your ${provider.toUpperCase()} API key in Settings before using AI features.`);
+  }
+
+  const key = apiKey.trim();
+
+  if (provider === 'gemini') {
+    const contents = messages.map((m, idx) => {
+      const parts = [];
+      if (pdf && idx === messages.length - 1 && m.role !== 'assistant') {
+        parts.push({
+          inlineData: {
+            mimeType: 'application/pdf',
+            data: pdf.base64,
+          },
+        });
+      }
+      parts.push({ text: m.content });
+      return {
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts,
+      };
+    });
+
+    const payload = {
+      contents,
+      generationConfig: {
+        temperature,
+        ...(jsonSchema
+          ? {
+              responseMimeType: 'application/json',
+              responseSchema: jsonSchema,
+            }
+          : {}),
+      },
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+    }
+    return callGemini({ apiKey: key, model, payload });
+  }
+
+  if (provider === 'anthropic') {
+    const anthropicMessages = messages.map((m, idx) => {
+      const isLastUser = pdf && idx === messages.length - 1 && m.role !== 'assistant';
+      if (isLastUser) {
+        return {
+          role: 'user',
+          content: [
+            {
+              type: 'document',
+              source: {
+                type: 'base64',
+                media_type: 'application/pdf',
+                data: pdf.base64,
+              },
+            },
+            { type: 'text', text: m.content },
+          ],
+        };
+      }
+      return {
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content,
+      };
+    });
+
+    const body = {
+      model,
+      max_tokens: 8192,
+      messages: anthropicMessages,
+    };
+    const effectiveSystem = jsonSchema
+      ? `${systemInstruction}\n\nIMPORTANT: Return ONLY a valid JSON object matching this schema:\n${JSON.stringify(jsonSchema)}`.trim()
+      : systemInstruction;
+    if (effectiveSystem) body.system = effectiveSystem;
+
+    const response = await fetch(ANTHROPIC_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify(body),
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const msg = data?.error?.message || `HTTP ${response.status}`;
+      throw new Error(`Anthropic API error: ${msg}`);
+    }
+    const text = (data?.content || [])
+      .filter((c) => c.type === 'text')
+      .map((c) => c.text)
+      .join('');
+    if (!text) throw new Error('Anthropic returned an empty response.');
+    return text;
+  }
+
+  // OpenAI & OpenRouter share the Chat Completions format
+  const isOpenRouter = provider === 'openrouter';
+  if (pdf && isOpenRouter) {
+    throw new Error(
+      'Native PDF upload is supported directly with Gemini, OpenAI, and Anthropic Claude. Switch providers in Settings to upload PDFs, or use Study Topic with OpenRouter.'
+    );
+  }
+
+  const endpoint = isOpenRouter ? OPENROUTER_API_URL : OPENAI_API_URL;
+  const chatMessages = [];
+  const effectiveSystem = jsonSchema
+    ? `${systemInstruction}\n\nIMPORTANT: Return ONLY a valid JSON object matching this schema:\n${JSON.stringify(jsonSchema)}`.trim()
+    : systemInstruction;
+  if (effectiveSystem) {
+    chatMessages.push({ role: 'system', content: effectiveSystem });
+  }
+
+  for (let idx = 0; idx < messages.length; idx += 1) {
+    const m = messages[idx];
+    const isLastUser = pdf && idx === messages.length - 1 && m.role !== 'assistant';
+    if (isLastUser) {
+      chatMessages.push({
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            file: {
+              filename: pdf.fileName || 'worksheet.pdf',
+              file_data: `data:application/pdf;base64,${pdf.base64}`,
+            },
+          },
+          { type: 'text', text: m.content },
+        ],
+      });
+    } else {
+      chatMessages.push({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content,
+      });
+    }
+  }
+
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${key}`,
+  };
+  if (isOpenRouter) {
+    headers['HTTP-Referer'] = window.location.origin;
+    headers['X-Title'] = 'StudyForge AI';
+  }
+
+  const body = {
+    model,
+    messages: chatMessages,
+    temperature,
+    ...(jsonSchema && !isOpenRouter ? { response_format: { type: 'json_object' } } : {}),
+  };
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const msg = data?.error?.message || `HTTP ${response.status}`;
+    throw new Error(`${isOpenRouter ? 'OpenRouter' : 'OpenAI'} API error: ${msg}`);
+  }
+  const text = data?.choices?.[0]?.message?.content || '';
+  if (!text) throw new Error(`${isOpenRouter ? 'OpenRouter' : 'OpenAI'} returned an empty response.`);
+  return text;
+}
 
 export function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -99,46 +305,29 @@ Before the test, build a "Learn First" interactive lesson in \`conceptCards\` an
 
 Return ONLY valid JSON matching the requested schema.`;
 
-export async function generateStudyDeckFromPdf({ apiKey, model, file, onProgress }) {
+export async function generateStudyDeckFromPdf({
+  provider = 'gemini',
+  apiKey,
+  model,
+  file,
+  onProgress,
+}) {
   onProgress?.('Converting PDF to Base64...');
   const base64Data = await fileToBase64(file);
 
   onProgress?.(`Analyzing "${file.name}" with ${model}...`);
-  const text = await callGemini({
+  const text = await callProvider({
+    provider,
     apiKey,
     model,
-    payload: {
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              inlineData: {
-                mimeType: 'application/pdf',
-                data: base64Data,
-              },
-            },
-            {
-              text: PDF_EXTRACTION_PROMPT,
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: STUDY_DECK_RESPONSE_SCHEMA,
-        temperature: 0.2,
-      },
-    },
+    messages: [{ role: 'user', content: PDF_EXTRACTION_PROMPT }],
+    pdf: { base64: base64Data, fileName: file.name },
+    jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
+    temperature: 0.2,
   });
 
   onProgress?.('Validating & saving study deck...');
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error('Gemini returned malformed JSON. Please try again or switch models.');
-  }
+  const parsed = parseJsonFromResponse(text);
 
   return validateAndNormalizeDeck(parsed, {
     fileName: file.name,
@@ -147,6 +336,7 @@ export async function generateStudyDeckFromPdf({ apiKey, model, file, onProgress
 }
 
 export async function generateStudyDeckFromTopic({
+  provider = 'gemini',
   apiKey,
   model,
   topic,
@@ -193,31 +383,17 @@ PHASE 2 — Practice Test:
 Return ONLY valid JSON matching the requested schema.`;
 
   onProgress?.(`Building study deck for "${cleanTopic}" with ${model}...`);
-  const text = await callGemini({
+  const text = await callProvider({
+    provider,
     apiKey,
     model,
-    payload: {
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: prompt }],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: STUDY_DECK_RESPONSE_SCHEMA,
-        temperature: 0.35,
-      },
-    },
+    messages: [{ role: 'user', content: prompt }],
+    jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
+    temperature: 0.35,
   });
 
   onProgress?.('Validating & saving study deck...');
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error('Gemini returned malformed JSON. Please try again or switch models.');
-  }
+  const parsed = parseJsonFromResponse(text);
 
   return validateAndNormalizeDeck(parsed, {
     fileName: `Topic: ${cleanTopic}`,
@@ -225,7 +401,13 @@ Return ONLY valid JSON matching the requested schema.`;
   });
 }
 
-export async function generateBonusQuestions({ apiKey, model, deck, count = 3 }) {
+export async function generateBonusQuestions({
+  provider = 'gemini',
+  apiKey,
+  model,
+  deck,
+  count = 3,
+}) {
   const existingStems = deck.questions
     .slice(0, 12)
     .map((q) => `- (${q.questionNumber}) ${q.questionText}`)
@@ -250,20 +432,16 @@ Rules:
 4. Set \`isBonus: true\` on every generated question.
 5. Provide \`correctExplanation\` and \`distractorExplanations\` for every wrong option.`;
 
-  const text = await callGemini({
+  const text = await callProvider({
+    provider,
     apiKey,
     model,
-    payload: {
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: BONUS_QUESTIONS_RESPONSE_SCHEMA,
-        temperature: 0.5,
-      },
-    },
+    messages: [{ role: 'user', content: prompt }],
+    jsonSchema: BONUS_QUESTIONS_RESPONSE_SCHEMA,
+    temperature: 0.5,
   });
 
-  const parsed = JSON.parse(text);
+  const parsed = parseJsonFromResponse(text);
   const rawQuestions = Array.isArray(parsed?.questions) ? parsed.questions : [];
   const startIdx = deck.questions.length;
   return rawQuestions.map((q, idx) => normalizeQuestion(q, startIdx + idx, true));
@@ -278,10 +456,41 @@ Interactive HTML Widget & Animation Rules:
 - Make it mobile-friendly, responsive (width: 100%, comfortable padding, large touch-friendly controls for iPad), high-contrast and crisp, and compatible with sandbox="allow-scripts" (no localStorage, cookies, or alert/confirm/prompt popups).
 - Output complete, un-truncated HTML ending with </html>.`;
 
-export async function askTutor({ apiKey, model, deck, activeCard, messages }) {
+const DECK_EDIT_SYSTEM_RULES = `
+Study Deck Live Editing Rules:
+- You have full access to the current study deck JSON below.
+- Whenever the student asks you to edit, add, remove, fix, translate, simplify, expand, or rewrite ANY part of the study pages (title, subject, summary, conceptCards, examTraps, miniDrills [dialogueClassifications, flashcards, trapPuzzles], or questions), include a fenced code block labeled \`\`\`deck-edit ... \`\`\` containing ONLY valid JSON in this exact shape:
+  {
+    "summary": "Brief human-readable description of what changed",
+    "patch": {
+      // Include ONLY the top-level fields you are updating.
+      // When updating an array (e.g. conceptCards, questions, miniDrills.flashcards), include the COMPLETE updated array so nothing is accidentally lost.
+    }
+  }
+- Do NOT include a \`\`\`deck-edit\`\`\` block for normal Q&A unless the user actually asks to change/add/remove content in the study deck.
+- Properly escape LaTeX backslashes inside JSON strings (e.g. "\\\\frac", "\\\\theta").`;
+
+export async function askTutor({
+  provider = 'gemini',
+  apiKey,
+  model,
+  deck,
+  activeCard,
+  messages,
+}) {
   const cardContext = activeCard
-    ? `Active Lesson Card: "${activeCard.title}" (${activeCard.category})\nKey Rule: ${activeCard.keyRule}\nExplanation: ${activeCard.explanation}`
+    ? `Active Lesson Card: "${activeCard.title}" (id: ${activeCard.id}, category: ${activeCard.category})\nKey Rule: ${activeCard.keyRule}\nExplanation: ${activeCard.explanation}`
     : 'No specific lesson card selected.';
+
+  const editableDeckJson = JSON.stringify({
+    title: deck.title,
+    subject: deck.subject,
+    language: deck.language,
+    summary: deck.summary,
+    conceptCards: deck.conceptCards,
+    miniDrills: deck.miniDrills,
+    questions: deck.questions,
+  });
 
   const systemInstruction = `You are a friendly, concise, iPad-first study tutor helping a student master "${deck.title}" (${deck.subject}).
 Deck Summary: ${deck.summary}
@@ -289,44 +498,37 @@ ${cardContext}
 
 Respond clearly in the same language the student asks in (Thai or English). Keep explanations practical, highlight common exam traps, and use short bullet points suitable for reading on an iPad.
 ${LATEX_MATH_RULES}
-${HTML_WIDGET_SYSTEM_RULES}`;
+${HTML_WIDGET_SYSTEM_RULES}
+${DECK_EDIT_SYSTEM_RULES}
 
-  const contents = messages.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }));
+Current Study Deck JSON (for reference & live edits):
+${editableDeckJson}`;
 
-  return callGemini({
+  return callProvider({
+    provider,
     apiKey,
     model,
-    payload: {
-      systemInstruction: {
-        parts: [{ text: systemInstruction }],
-      },
-      contents,
-      generationConfig: {
-        temperature: 0.4,
-      },
-    },
+    systemInstruction,
+    messages,
+    temperature: 0.4,
   });
 }
 
-export async function repairHtmlWidget({ apiKey, model, html, errors = [], userNote = '' }) {
+export async function repairHtmlWidget({
+  provider = 'gemini',
+  apiKey,
+  model,
+  html,
+  errors = [],
+  userNote = '',
+}) {
   const prompt = buildRepairPrompt({ html, errors, userNote });
-  const rawResponse = await callGemini({
+  const rawResponse = await callProvider({
+    provider,
     apiKey,
     model,
-    payload: {
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: prompt }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.2,
-      },
-    },
+    messages: [{ role: 'user', content: prompt }],
+    temperature: 0.2,
   });
 
   const fixedHtml = extractHtmlFromRepairResponse(rawResponse);

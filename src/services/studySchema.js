@@ -318,5 +318,6 @@ export function validateAndNormalizeDeck(raw, meta = {}) {
     conceptCards,
     miniDrills,
     questions,
+    tutorMessages: Array.isArray(raw.tutorMessages) ? raw.tutorMessages : [],
   };
 }

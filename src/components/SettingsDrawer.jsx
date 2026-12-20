@@ -1,31 +1,66 @@
 import React, { useState } from 'react';
-import { Check, Eye, EyeOff, KeyRound, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
-import { MODEL_OPTIONS } from '../services/storage.js';
+import {
+  Check,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { PROVIDERS, getProviderMeta } from '../services/storage.js';
 
 export function SettingsDrawer({
   isOpen,
   onClose,
-  apiKey,
-  onSaveApiKey,
-  model,
-  onSaveModel,
+  provider,
+  onChangeProvider,
+  providerKeys,
+  onSaveProviderKey,
+  providerModels,
+  onSaveProviderModel,
 }) {
-  const [draftKey, setDraftKey] = useState(apiKey);
+  const activeMeta = getProviderMeta(provider);
+  const currentKey = providerKeys?.[provider] || '';
+  const currentModel = providerModels?.[provider] || activeMeta.defaultModel;
+
+  const [draftKey, setDraftKey] = useState(currentKey);
+  const [draftCustomModel, setDraftCustomModel] = useState(currentModel);
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
   if (!isOpen) return null;
 
+  const handleSelectProvider = (nextProviderId) => {
+    const nextMeta = getProviderMeta(nextProviderId);
+    onChangeProvider(nextProviderId);
+    setDraftKey(providerKeys?.[nextProviderId] || '');
+    setDraftCustomModel(providerModels?.[nextProviderId] || nextMeta.defaultModel);
+    setShowKey(false);
+    setSavedNotice(false);
+  };
+
   const handleSave = (e) => {
     e.preventDefault();
-    onSaveApiKey(draftKey);
+    onSaveProviderKey(provider, draftKey);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2000);
   };
 
   const handleClear = () => {
     setDraftKey('');
-    onSaveApiKey('');
+    onSaveProviderKey(provider, '');
+  };
+
+  const handleApplyCustomModel = (e) => {
+    e.preventDefault();
+    const trimmed = draftCustomModel.trim();
+    if (!trimmed) return;
+    onSaveProviderModel(provider, trimmed);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 1500);
   };
 
   return (
@@ -42,7 +77,7 @@ export function SettingsDrawer({
               <KeyRound className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">BYOK API Settings</h2>
+              <h2 className="text-base font-semibold text-white">BYOK AI Settings</h2>
               <p className="text-xs text-slate-400">Stored locally in this browser only</p>
             </div>
           </div>
@@ -57,18 +92,63 @@ export function SettingsDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
+          {/* Provider Switcher */}
+          <div className="space-y-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              AI Provider
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {PROVIDERS.map((p) => {
+                const isSelected = p.id === provider;
+                const hasKey = Boolean(providerKeys?.[p.id]);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleSelectProvider(p.id)}
+                    className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                      isSelected
+                        ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <span>{p.shortName}</span>
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        hasKey ? 'bg-emerald-400' : 'bg-slate-600'
+                      }`}
+                      title={hasKey ? 'API key saved' : 'No key saved'}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* API Key Form */}
           <form onSubmit={handleSave} className="space-y-3">
-            <label htmlFor="gemini-api-key" className="block text-sm font-medium text-slate-200">
-              Gemini API Key
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="provider-api-key" className="text-sm font-medium text-slate-200">
+                {activeMeta.name} API Key
+              </label>
+              <a
+                href={activeMeta.keyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1"
+              >
+                Get key
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+
             <div className="relative flex items-center">
               <input
-                id="gemini-api-key"
+                id="provider-api-key"
                 type={showKey ? 'text' : 'password'}
                 value={draftKey}
                 onChange={(e) => setDraftKey(e.target.value)}
-                placeholder="AIzaSy..."
+                placeholder={activeMeta.placeholder}
                 autoComplete="off"
                 spellCheck={false}
                 className="w-full min-h-[48px] pl-4 pr-12 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm font-mono"
@@ -94,10 +174,10 @@ export function SettingsDrawer({
                     Saved to localStorage
                   </>
                 ) : (
-                  'Save API Key'
+                  `Save ${activeMeta.shortName} Key`
                 )}
               </button>
-              {apiKey && (
+              {currentKey && (
                 <button
                   type="button"
                   onClick={handleClear}
@@ -112,9 +192,9 @@ export function SettingsDrawer({
             <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-xs text-emerald-200/90 leading-relaxed">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>
-                Your key is saved strictly in <code className="text-emerald-300">localStorage</code>{' '}
-                on this device and sent directly from your browser to Google&apos;s Gemini API. It
-                is never stored on any server or committed to GitHub.
+                Each provider&apos;s key is stored separately in{' '}
+                <code className="text-emerald-300">localStorage</code> on this device and sent
+                directly from your browser to the provider&apos;s API.
               </span>
             </div>
           </form>
@@ -123,16 +203,21 @@ export function SettingsDrawer({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-indigo-400" />
-              <span className="text-sm font-medium text-slate-200">Gemini Model</span>
+              <span className="text-sm font-medium text-slate-200">
+                {activeMeta.shortName} Model
+              </span>
             </div>
-            <div className="space-y-2.5">
-              {MODEL_OPTIONS.map((opt) => {
-                const selected = model === opt.id;
+            <div className="space-y-2">
+              {activeMeta.models.map((opt) => {
+                const selected = currentModel === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => onSaveModel(opt.id)}
+                    onClick={() => {
+                      onSaveProviderModel(provider, opt.id);
+                      setDraftCustomModel(opt.id);
+                    }}
                     className={`w-full min-h-[56px] text-left p-3.5 rounded-xl border transition-all flex items-start justify-between gap-3 ${
                       selected
                         ? 'bg-indigo-500/15 border-indigo-500 text-white shadow-sm'
@@ -140,7 +225,7 @@ export function SettingsDrawer({
                     }`}
                   >
                     <div>
-                      <div className="text-sm font-semibold flex items-center gap-2">
+                      <div className="text-sm font-semibold flex flex-wrap items-center gap-2">
                         {opt.label}
                         <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
                           {opt.id}
@@ -161,6 +246,30 @@ export function SettingsDrawer({
                 );
               })}
             </div>
+
+            {/* Custom Model ID Override */}
+            <form onSubmit={handleApplyCustomModel} className="pt-2 space-y-1.5">
+              <label htmlFor="custom-model-id" className="text-xs text-slate-400">
+                Or enter any custom model ID
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="custom-model-id"
+                  type="text"
+                  value={draftCustomModel}
+                  onChange={(e) => setDraftCustomModel(e.target.value)}
+                  placeholder="e.g. deepseek/deepseek-r1"
+                  spellCheck={false}
+                  className="flex-1 min-h-[42px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200"
+                >
+                  Use
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       </div>

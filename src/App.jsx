@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Bot,
   ClipboardCheck,
   Download,
   FolderOpen,
@@ -14,6 +15,7 @@ import { Phase2Quiz } from './components/Phase2Quiz.jsx';
 import { SettingsDrawer } from './components/SettingsDrawer.jsx';
 import { TutorSlideOver } from './components/TutorSlideOver.jsx';
 import { SAMPLE_DECK } from './data/sampleDeck.js';
+import { applyDeckPatch } from './services/deckEdit.js';
 import {
   generateBonusQuestions,
   generateStudyDeckFromPdf,
@@ -21,22 +23,30 @@ import {
 } from './services/geminiApi.js';
 import {
   exportDeckAsJson,
+  getProviderMeta,
   loadActiveDeckId,
-  loadApiKey,
   loadDecks,
-  loadModel,
   loadProgress,
+  loadProvider,
+  loadProviderKeys,
+  loadProviderModels,
   parseImportedDeckJson,
   saveActiveDeckId,
-  saveApiKey,
   saveDecks,
-  saveModel,
   saveProgress,
+  saveProvider,
+  saveProviderKeys,
+  saveProviderModels,
 } from './services/storage.js';
 
 export default function App() {
-  const [apiKey, setApiKey] = useState(() => loadApiKey());
-  const [model, setModel] = useState(() => loadModel());
+  const [provider, setProvider] = useState(() => loadProvider());
+  const [providerKeys, setProviderKeys] = useState(() => loadProviderKeys());
+  const [providerModels, setProviderModels] = useState(() => loadProviderModels());
+
+  const activeProviderMeta = getProviderMeta(provider);
+  const apiKey = providerKeys[provider] || '';
+  const model = providerModels[provider] || activeProviderMeta.defaultModel;
 
   const [decks, setDecks] = useState(() => {
     const stored = loadDecks();
@@ -94,16 +104,74 @@ export default function App() {
 
   const activeCard = activeDeck?.conceptCards?.[activeCardIndex] || null;
   const activeProgress = progressMap[activeDeck?.id] || { masteredIds: [], mistakeIds: [] };
+  const activeTutorMessages = activeDeck?.tutorMessages || [];
 
-  const handleSaveApiKey = (newKey) => {
-    const trimmed = newKey.trim();
-    setApiKey(trimmed);
-    saveApiKey(trimmed);
+  const handleUpdateTutorMessages = useCallback(
+    (updater) => {
+      const targetDeckId = activeDeck?.id;
+      if (!targetDeckId) return;
+      setDecks((prev) =>
+        prev.map((d) => {
+          if (d.id !== targetDeckId) return d;
+          const current = Array.isArray(d.tutorMessages) ? d.tutorMessages : [];
+          const next = typeof updater === 'function' ? updater(current) : updater;
+          return { ...d, tutorMessages: next };
+        })
+      );
+    },
+    [activeDeck?.id]
+  );
+
+  const handleClearTutorMessages = useCallback(() => {
+    handleUpdateTutorMessages([]);
+    showToast('Cleared chat for this deck');
+  }, [handleUpdateTutorMessages]);
+
+  const handleApplyDeckPatch = useCallback(
+    (patch) => {
+      const targetDeckId = activeDeck?.id;
+      if (!targetDeckId) return;
+      setDecks((prev) =>
+        prev.map((d) => (d.id === targetDeckId ? applyDeckPatch(d, patch) : d))
+      );
+      showToast('Updated study deck pages!');
+    },
+    [activeDeck?.id]
+  );
+
+  const handleRestoreDeckSnapshot = useCallback(
+    (snapshot) => {
+      const targetDeckId = activeDeck?.id;
+      if (!targetDeckId || !snapshot) return;
+      setDecks((prev) =>
+        prev.map((d) => (d.id === targetDeckId ? applyDeckPatch(d, snapshot) : d))
+      );
+      showToast('Reverted page edit');
+    },
+    [activeDeck?.id]
+  );
+
+  const handleChangeProvider = (nextProvider) => {
+    setProvider(nextProvider);
+    saveProvider(nextProvider);
   };
 
-  const handleSaveModel = (newModel) => {
-    setModel(newModel);
-    saveModel(newModel);
+  const handleSaveProviderKey = (targetProvider, newKey) => {
+    const trimmed = newKey.trim();
+    setProviderKeys((prev) => {
+      const next = { ...prev, [targetProvider]: trimmed };
+      if (!trimmed) delete next[targetProvider];
+      saveProviderKeys(next);
+      return next;
+    });
+  };
+
+  const handleSaveProviderModel = (targetProvider, newModel) => {
+    setProviderModels((prev) => {
+      const next = { ...prev, [targetProvider]: newModel };
+      saveProviderModels(next);
+      return next;
+    });
   };
 
   const handleSelectDeck = (deckId) => {
@@ -120,6 +188,7 @@ export default function App() {
 
     try {
       const newDeck = await generateStudyDeckFromPdf({
+        provider,
         apiKey,
         model,
         file,
@@ -146,6 +215,7 @@ export default function App() {
 
     try {
       const newDeck = await generateStudyDeckFromTopic({
+        provider,
         apiKey,
         model,
         topic,
@@ -234,6 +304,7 @@ export default function App() {
     setIsGeneratingBonus(true);
     try {
       const bonusQuestions = await generateBonusQuestions({
+        provider,
         apiKey,
         model,
         deck: activeDeck,
@@ -302,6 +373,21 @@ export default function App() {
             >
               <Plus className="w-4 h-4" />
               <span>Study Topic</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsTutorOpen(true)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
+              aria-label="Open Ask AI"
+            >
+              <Bot className="w-4 h-4 text-indigo-400" />
+              <span>Ask AI</span>
+              {activeTutorMessages.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold leading-none">
+                  {activeTutorMessages.length}
+                </span>
+              )}
             </button>
 
             <button
@@ -398,7 +484,6 @@ export default function App() {
             deck={activeDeck}
             activeCardIndex={activeCardIndex}
             onChangeCardIndex={setActiveCardIndex}
-            onOpenTutor={() => setIsTutorOpen(true)}
             onGoToQuiz={() => {
               setPhase('quiz');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -417,20 +502,21 @@ export default function App() {
             bonusError={bonusError}
             hasApiKey={Boolean(apiKey)}
             onOpenSettings={() => setIsSettingsOpen(true)}
-            onOpenTutor={() => setIsTutorOpen(true)}
           />
         )}
       </main>
 
       {/* Drawers & Modals */}
       <SettingsDrawer
-        key={`${isSettingsOpen}-${apiKey}`}
+        key={`${isSettingsOpen}-${provider}`}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        apiKey={apiKey}
-        onSaveApiKey={handleSaveApiKey}
-        model={model}
-        onSaveModel={handleSaveModel}
+        provider={provider}
+        onChangeProvider={handleChangeProvider}
+        providerKeys={providerKeys}
+        onSaveProviderKey={handleSaveProviderKey}
+        providerModels={providerModels}
+        onSaveProviderModel={handleSaveProviderModel}
       />
 
       <LibraryModal
@@ -462,7 +548,13 @@ export default function App() {
           onClose={() => setIsTutorOpen(false)}
           deck={activeDeck}
           activeCard={activeCard}
+          messages={activeTutorMessages}
+          onUpdateMessages={handleUpdateTutorMessages}
+          onClearMessages={handleClearTutorMessages}
+          onApplyDeckPatch={handleApplyDeckPatch}
+          onRestoreDeckSnapshot={handleRestoreDeckSnapshot}
           apiKey={apiKey}
+          provider={provider}
           model={model}
           onOpenSettings={() => setIsSettingsOpen(true)}
         />

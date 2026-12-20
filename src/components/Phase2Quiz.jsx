@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
-  Bot,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +22,6 @@ export function Phase2Quiz({
   bonusError,
   hasApiKey,
   onOpenSettings,
-  onOpenTutor,
 }) {
   const [mode, setMode] = useState('all'); // 'all' | 'mistakes'
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -215,15 +213,6 @@ export function Phase2Quiz({
                   </span>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={onOpenTutor}
-                className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5"
-              >
-                <Bot className="w-4 h-4 text-indigo-400" />
-                Ask Tutor
-              </button>
             </div>
 
             {/* Multi-part Dialogue / Passage Stimulus */}
