@@ -32,9 +32,9 @@ export const PROVIDERS = [
         description: 'Flagship reasoning for complex exams & multi-part traps',
       },
       {
-        id: 'gemini-4-hydrogen',
-        label: 'Gemini 4 Hydrogen',
-        description: 'Fast everyday coding, HTML widgets & tutoring',
+        id: 'gemini-helium',
+        label: 'Gemini Helium',
+        description: 'Successor to Hydrogen · Fast everyday coding, HTML widgets & tutoring',
       },
       {
         id: 'gemini-3.8-flash',
@@ -202,6 +202,9 @@ export function loadProviderModels() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') Object.assign(defaults, parsed);
+    }
+    if (defaults.gemini === 'gemini-4-hydrogen') {
+      defaults.gemini = 'gemini-helium';
     }
   } catch {
     // Ignore
