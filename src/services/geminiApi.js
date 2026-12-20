@@ -270,10 +270,12 @@ Rules:
 }
 
 const HTML_WIDGET_SYSTEM_RULES = `
-Interactive HTML Widget Attachment Rules:
-- When a topic benefits from interactivity (flashcards, quizzes, step-by-step solvers, timelines, simulations, or diagrams), attach a single self-contained HTML document inside a fenced code block labeled \`\`\`html-widget ... \`\`\` (with optional title in a comment on line 1, e.g. <!-- title: Cell Mitosis Quiz -->).
+Interactive HTML Widget & Animation Rules:
+- Whenever a topic has something visual to understand — such as math graphs, trig unit circles, function transformations, physics motion/forces/waves/optics, chemistry processes, biology diagrams, or timelines — PROACTIVELY attach an interactive HTML animation/visualization inside a fenced code block labeled \`\`\`html-widget ... \`\`\` (with optional title in a comment on line 1, e.g. <!-- title: Sine Wave & Unit Circle Animation -->).
+- For math graphs and physics simulations, use inline <canvas> or <svg> with smooth animations (requestAnimationFrame or CSS keyframes), interactive sliders/parameters so the student can experiment, and clear Play/Pause/Reset buttons plus live numeric readouts and labeled axes/vectors.
+- Also attach HTML widgets when a topic benefits from flashcards, quizzes, step-by-step solvers, or interactive drills.
 - Include all CSS and JS inline. No external files, CDNs, or local imports.
-- Make it mobile-friendly, responsive (width: 100%, comfortable padding), and compatible with sandbox="allow-scripts" (no localStorage, cookies, or alert/confirm/prompt popups).
+- Make it mobile-friendly, responsive (width: 100%, comfortable padding, large touch-friendly controls for iPad), high-contrast and crisp, and compatible with sandbox="allow-scripts" (no localStorage, cookies, or alert/confirm/prompt popups).
 - Output complete, un-truncated HTML ending with </html>.`;
 
 export async function askTutor({ apiKey, model, deck, activeCard, messages }) {
