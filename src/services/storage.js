@@ -272,11 +272,48 @@ export function loadDecks() {
   }
 }
 
+function stripBulkyTutorData(decks, { maxMessagesPerDeck = Infinity } = {}) {
+  return decks.map((deck) => {
+    if (!Array.isArray(deck.tutorMessages) || deck.tutorMessages.length === 0) {
+      return deck;
+    }
+    const msgs =
+      deck.tutorMessages.length > maxMessagesPerDeck
+        ? deck.tutorMessages.slice(-maxMessagesPerDeck)
+        : deck.tutorMessages;
+    return {
+      ...deck,
+      tutorMessages: msgs.map((msg) => ({
+        ...msg,
+        thoughts: undefined,
+        deckEdits: Array.isArray(msg.deckEdits)
+          ? msg.deckEdits.map((edit) => ({ ...edit, previousSnapshot: null }))
+          : msg.deckEdits,
+      })),
+    };
+  });
+}
+
 export function saveDecks(decks) {
   try {
     localStorage.setItem(STORAGE_KEYS.DECKS, JSON.stringify(decks));
+    return true;
   } catch (err) {
-    console.error('Failed to save decks to localStorage:', err);
+    // Retry without bulky undo snapshots / thought transcripts if quota is tight
+    try {
+      const compact = stripBulkyTutorData(decks);
+      localStorage.setItem(STORAGE_KEYS.DECKS, JSON.stringify(compact));
+      return true;
+    } catch {
+      try {
+        const minimal = stripBulkyTutorData(decks, { maxMessagesPerDeck: 10 });
+        localStorage.setItem(STORAGE_KEYS.DECKS, JSON.stringify(minimal));
+        return true;
+      } catch {
+        console.error('Failed to save decks to localStorage:', err);
+        return false;
+      }
+    }
   }
 }
 

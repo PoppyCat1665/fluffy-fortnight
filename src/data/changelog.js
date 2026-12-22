@@ -1,11 +1,38 @@
-export const APP_VERSION = 'v1.9';
+export const APP_VERSION = 'v1.10';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.10.0',
+    date: 'Dec 22, 2026',
+    title: 'Multi-PDF Upload, Live AI Thoughts, Drawing Board & Quiz Feedback Fixes',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Multi-PDF upload: select or drag-and-drop multiple PDF worksheets or notes at once to combine them into one unified study deck.',
+      },
+      {
+        type: 'Added',
+        text: 'Live AI thought streaming: watch the AI’s thought process stream in real time while generating decks from PDF/Topic, creating bonus questions, or chatting in Ask AI.',
+      },
+      {
+        type: 'Improved',
+        text: 'Wrong-answer feedback in Practice Test & mini-drills now highlights the option you chose and explains why it is wrong first, followed by the correct answer and its explanation.',
+      },
+      {
+        type: 'Fixed',
+        text: 'Fixed per-question scratchpad bugs where strokes could fail to register, reset the canvas/zoom after each stroke, or turn into dots on iPadOS.',
+      },
+      {
+        type: 'Fixed',
+        text: 'Fixed a bug where the active topic/deck could unexpectedly revert to the first deck when localStorage quota filled up or after deleting a deck.',
+      },
+    ],
+  },
   {
     version: 'v1.9.0',
     date: 'Dec 20, 2026',
     title: 'Blurry & Low-Res PDF Text Verification',
-    tag: 'Latest',
     changes: [
       {
         type: 'Improved',

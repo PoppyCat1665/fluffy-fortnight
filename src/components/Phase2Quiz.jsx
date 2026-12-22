@@ -11,9 +11,11 @@ import {
   Trophy,
   XCircle,
 } from 'lucide-react';
+import { findDistractorForOption } from '../services/quizFeedback.js';
 import { DrawingBoard } from './DrawingBoard.jsx';
 import { ElapsedTimer } from './ElapsedTimer.jsx';
 import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
+import { LiveThoughtBox } from './LiveThoughtBox.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
 
 function hasSavedDrawing(storageKey) {
@@ -31,6 +33,7 @@ export function Phase2Quiz({
   onResetProgress,
   onGenerateBonus,
   isGeneratingBonus,
+  bonusThoughts = '',
   bonusError,
   hasApiKey,
   onOpenSettings,
@@ -372,55 +375,89 @@ export function Phase2Quiz({
             </div>
 
             {/* Deep Answer Explanations */}
-            {isAnswered && (
-              <div className="space-y-3 pt-2">
-                <div
-                  className={`p-4 rounded-2xl border ${
-                    isCorrect
-                      ? 'bg-emerald-950/35 border-emerald-500/40'
-                      : 'bg-rose-950/35 border-rose-500/40'
-                  }`}
-                >
-                  <div className="text-xs font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                    {isCorrect ? (
-                      <span className="text-emerald-300">✓ Correct · เหตุผลที่ข้อนี้ถูกต้อง</span>
-                    ) : (
-                      <span className="text-rose-300">
-                        ✗ Added to Review Mistakes · เหตุผลที่ข้อที่ถูกคือ{' '}
-                        {activeQuestion.options[activeQuestion.correctIndex]?.label}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-slate-100 font-thai leading-relaxed">
-                    <RichThaiText text={activeQuestion.correctExplanation} />
-                  </p>
-                </div>
+            {isAnswered && (() => {
+              const selectedOption = activeQuestion.options[selectedOptionIdx];
+              const correctOption = activeQuestion.options[activeQuestion.correctIndex];
+              const chosenDistractor = !isCorrect
+                ? findDistractorForOption(activeQuestion, selectedOptionIdx)
+                : null;
+              const remainingDistractors = (activeQuestion.distractorExplanations || []).filter(
+                (d) => d !== chosenDistractor
+              );
 
-                {/* Distractor Explanations */}
-                {activeQuestion.distractorExplanations?.length > 0 && (
-                  <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      Why the other options are distractors · ทำไมตัวเลือกอื่นจึงผิด
+              return (
+                <div className="space-y-3 pt-2">
+                  {/* Chosen wrong option explanation */}
+                  {!isCorrect && selectedOption && (
+                    <div className="p-4 rounded-2xl border bg-rose-950/35 border-rose-500/40 space-y-2">
+                      <div className="text-xs font-bold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                        <span>
+                          ✗ Added to Review Mistakes · ตัวเลือกที่คุณเลือก ({selectedOption.label})
+                        </span>
+                      </div>
+                      <div className="text-sm font-semibold text-rose-100 font-thai">
+                        <span className="text-rose-300 mr-1.5">{selectedOption.label}</span>
+                        <RichThaiText text={selectedOption.text} />
+                      </div>
+                      <p className="text-sm text-slate-100 font-thai leading-relaxed">
+                        {chosenDistractor?.reason ? (
+                          <RichThaiText text={chosenDistractor.reason} />
+                        ) : (
+                          'ตัวเลือกนี้ไม่ใช่คำตอบที่ถูกต้อง'
+                        )}
+                      </p>
                     </div>
-                    <div className="space-y-1.5">
-                      {activeQuestion.distractorExplanations.map((d, idx) => (
-                        <div
-                          key={idx}
-                          className="text-xs sm:text-sm text-slate-300 font-thai flex items-baseline gap-2"
-                        >
-                          <span className="font-bold text-rose-300 shrink-0">
-                            {d.optionLabel}
-                          </span>
-                          <span>
-                            <RichThaiText text={d.reason} />
-                          </span>
-                        </div>
-                      ))}
+                  )}
+
+                  {/* Correct answer explanation */}
+                  <div className="p-4 rounded-2xl border bg-emerald-950/35 border-emerald-500/40 space-y-1.5">
+                    <div className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                      {isCorrect ? (
+                        <span>✓ Correct · เหตุผลที่ข้อนี้ถูกต้อง</span>
+                      ) : (
+                        <span>
+                          ✓ Correct Answer ({correctOption?.label}) · เหตุผลที่ข้อที่ถูกคือ{' '}
+                          {correctOption?.label}
+                        </span>
+                      )}
                     </div>
+                    {!isCorrect && correctOption && (
+                      <div className="text-sm font-semibold text-emerald-100 font-thai">
+                        <span className="text-emerald-300 mr-1.5">{correctOption.label}</span>
+                        <RichThaiText text={correctOption.text} />
+                      </div>
+                    )}
+                    <p className="text-sm text-slate-100 font-thai leading-relaxed">
+                      <RichThaiText text={activeQuestion.correctExplanation} />
+                    </p>
                   </div>
-                )}
-              </div>
-            )}
+
+                  {/* Other Distractor Explanations */}
+                  {remainingDistractors.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        Why the other options are distractors · ทำไมตัวเลือกอื่นจึงผิด
+                      </div>
+                      <div className="space-y-1.5">
+                        {remainingDistractors.map((d, idx) => (
+                          <div
+                            key={idx}
+                            className="text-xs sm:text-sm text-slate-300 font-thai flex items-baseline gap-2"
+                          >
+                            <span className="font-bold text-rose-300 shrink-0">
+                              {d.optionLabel}
+                            </span>
+                            <span>
+                              <RichThaiText text={d.reason} />
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Question Navigation */}
             {openBoards[activeQuestion.id] && (
@@ -522,6 +559,10 @@ export function Phase2Quiz({
           </button>
         )}
       </div>
+
+      {isGeneratingBonus && bonusThoughts && (
+        <LiveThoughtBox thoughts={bonusThoughts} />
+      )}
 
       {bonusError && (
         <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs sm:text-sm text-rose-200 flex flex-wrap items-center justify-between gap-2">

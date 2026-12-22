@@ -70,8 +70,12 @@ export function DrawingBoard({
   const lastPointRef = useRef(null);
   const historyRef = useRef([]);
 
-  // Automatic palm rejection: once an Apple Pencil / stylus is detected, ignore single-touch ink
-  const penDetectedRef = useRef(false);
+  // Automatic palm rejection: ignore touch ink while pen is active or within 800ms of last pen contact
+  const lastPenTimeRef = useRef(0);
+  const onChangeHasContentRef = useRef(onChangeHasContent);
+  useEffect(() => {
+    onChangeHasContentRef.current = onChangeHasContent;
+  }, [onChangeHasContent]);
 
   // Two-finger pinch-zoom & pan tracking
   const activeTouchesRef = useRef(new Map());
@@ -96,11 +100,11 @@ export function DrawingBoard({
     try {
       const dataUrl = canvas.toDataURL('image/png');
       localStorage.setItem(`${STORAGE_PREFIX}${storageKey}`, dataUrl);
-      onChangeHasContent?.(true);
+      onChangeHasContentRef.current?.(true);
     } catch {
       // Ignore storage quota errors gracefully
     }
-  }, [storageKey, onChangeHasContent]);
+  }, [storageKey]);
 
   const restoreFromDataUrl = useCallback((dataUrl) => {
     const canvas = canvasRef.current;
@@ -172,9 +176,9 @@ export function DrawingBoard({
           const saved = localStorage.getItem(`${STORAGE_PREFIX}${storageKey}`);
           if (saved) {
             restoreFromDataUrl(saved);
-            onChangeHasContent?.(true);
+            onChangeHasContentRef.current?.(true);
           } else {
-            onChangeHasContent?.(false);
+            onChangeHasContentRef.current?.(false);
           }
         } catch {
           // Ignore
@@ -196,7 +200,7 @@ export function DrawingBoard({
       observer?.disconnect();
       window.removeEventListener('resize', onWinResize);
     };
-  }, [storageKey, restoreFromDataUrl, onChangeHasContent, updateView]);
+  }, [storageKey, restoreFromDataUrl, updateView]);
 
   // Map pointer straight into canvas logical space (exact 1:1 nib alignment at any zoom/pan/animation)
   const getCanvasPoint = (e) => {
@@ -266,6 +270,32 @@ export function DrawingBoard({
     });
   };
 
+  const isPalmTouchRejected = () => Date.now() - lastPenTimeRef.current < 800;
+
+  // Clean up any touch or active stroke if pointerup/pointercancel fires outside the canvas
+  useEffect(() => {
+    const onGlobalPointerEnd = (e) => {
+      if (e.pointerType === 'touch') {
+        activeTouchesRef.current.delete(e.pointerId);
+        if (activeTouchesRef.current.size < 2) {
+          pinchStartRef.current = null;
+        }
+      }
+      if (isDrawingRef.current && activePointerIdRef.current === e.pointerId) {
+        isDrawingRef.current = false;
+        activePointerIdRef.current = null;
+        lastPointRef.current = null;
+        saveCanvas();
+      }
+    };
+    window.addEventListener('pointerup', onGlobalPointerEnd);
+    window.addEventListener('pointercancel', onGlobalPointerEnd);
+    return () => {
+      window.removeEventListener('pointerup', onGlobalPointerEnd);
+      window.removeEventListener('pointercancel', onGlobalPointerEnd);
+    };
+  }, [saveCanvas]);
+
   const handlePointerDown = (e) => {
     const viewport = viewportRef.current;
     const canvas = canvasRef.current;
@@ -273,7 +303,7 @@ export function DrawingBoard({
 
     // Apple Pencil / stylus ALWAYS takes priority over any resting palm or touch pointer
     if (e.pointerType === 'pen') {
-      penDetectedRef.current = true;
+      lastPenTimeRef.current = Date.now();
       pinchStartRef.current = null;
       activeTouchesRef.current.clear();
       // Force-reset any stuck touch pointer so the pen always registers immediately
@@ -282,15 +312,18 @@ export function DrawingBoard({
         activePointerIdRef.current = null;
         lastPointRef.current = null;
       }
+    } else if (e.pointerType === 'mouse') {
+      pinchStartRef.current = null;
+      activeTouchesRef.current.clear();
     }
 
     // Track touch pointers for 2-finger pinch-zoom & pan
     if (e.pointerType === 'touch') {
       // Never let a palm touch interrupt an active Apple Pencil stroke
-      if (isDrawingRef.current && penDetectedRef.current) return;
+      if (isDrawingRef.current && isPalmTouchRejected()) return;
 
       activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activeTouchesRef.current.size === 2) {
+      if (activeTouchesRef.current.size >= 2) {
         isDrawingRef.current = false;
         activePointerIdRef.current = null;
         lastPointRef.current = null;
@@ -302,8 +335,8 @@ export function DrawingBoard({
         };
         return;
       }
-      // Automatic palm rejection: once a pen is detected, single touch never draws
-      if (penDetectedRef.current) return;
+      // Automatic palm rejection: ignore single touch shortly after pen contact
+      if (isPalmTouchRejected()) return;
     }
 
     // Ignore secondary pointers landing mid-stroke
@@ -319,7 +352,14 @@ export function DrawingBoard({
     pushHistory();
     isDrawingRef.current = true;
     const pt = getCanvasPoint(e);
-    lastPointRef.current = { x: pt.x, y: pt.y, midX: pt.x, midY: pt.y, pressure: pt.pressure };
+    lastPointRef.current = {
+      x: pt.x,
+      y: pt.y,
+      midX: pt.x,
+      midY: pt.y,
+      pressure: pt.pressure,
+      pointerType: e.pointerType,
+    };
 
     const ctx = canvas.getContext('2d');
     ctx.save();
@@ -347,9 +387,13 @@ export function DrawingBoard({
   };
 
   const handlePointerMove = (e) => {
+    if (e.pointerType === 'pen') {
+      lastPenTimeRef.current = Date.now();
+    }
+
     if (e.pointerType === 'touch' && activeTouchesRef.current.has(e.pointerId)) {
       activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activeTouchesRef.current.size === 2 && pinchStartRef.current) {
+      if (activeTouchesRef.current.size >= 2 && pinchStartRef.current) {
         e.preventDefault();
         const viewport = viewportRef.current;
         const rect = viewport.getBoundingClientRect();
@@ -370,7 +414,7 @@ export function DrawingBoard({
         });
         return;
       }
-      if (penDetectedRef.current) return;
+      if (isPalmTouchRejected()) return;
     }
 
     if (!isDrawingRef.current) return;
@@ -381,10 +425,14 @@ export function DrawingBoard({
     e.preventDefault();
 
     const ctx = canvas.getContext('2d');
-    // Use coalesced high-frequency events (Apple Pencil 120–240Hz) when available
+    // Use coalesced high-frequency events (Apple Pencil 120–240Hz) when valid
+    const rawCoalesced =
+      typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
     const samples =
-      typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length > 0
-        ? e.getCoalescedEvents()
+      rawCoalesced &&
+      rawCoalesced.length > 0 &&
+      rawCoalesced.every((s) => Number.isFinite(s.clientX) && Number.isFinite(s.clientY))
+        ? rawCoalesced
         : [e];
 
     ctx.save();
@@ -393,6 +441,7 @@ export function DrawingBoard({
 
     for (const sample of samples) {
       const prev = lastPointRef.current;
+      if (!prev) break;
       const curr = getCanvasPoint(sample);
       const midX = (prev.x + curr.x) / 2;
       const midY = (prev.y + curr.y) / 2;
@@ -408,7 +457,8 @@ export function DrawingBoard({
         ctx.strokeStyle = color;
       } else {
         ctx.globalCompositeOperation = 'source-over';
-        const pressureFactor = sample.pointerType === 'pen' ? 0.65 + curr.pressure * 0.7 : 1;
+        const effectiveType = sample.pointerType || prev.pointerType || e.pointerType;
+        const pressureFactor = effectiveType === 'pen' ? 0.65 + curr.pressure * 0.7 : 1;
         ctx.lineWidth = brushSize * pressureFactor;
         ctx.strokeStyle = color;
       }
@@ -419,7 +469,14 @@ export function DrawingBoard({
       ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
       ctx.stroke();
 
-      lastPointRef.current = { x: curr.x, y: curr.y, midX, midY, pressure: curr.pressure };
+      lastPointRef.current = {
+        x: curr.x,
+        y: curr.y,
+        midX,
+        midY,
+        pressure: curr.pressure,
+        pointerType: sample.pointerType || prev.pointerType,
+      };
     }
 
     ctx.restore();
@@ -440,6 +497,37 @@ export function DrawingBoard({
       return;
     }
     if (!isDrawingRef.current) return;
+
+    // Finish the trailing segment to the final pointer position
+    const canvas = canvasRef.current;
+    const last = lastPointRef.current;
+    if (canvas && last) {
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.lineWidth = brushSize * 3.6;
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else if (tool === 'highlighter') {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = brushSize * 3.2;
+        ctx.strokeStyle = color;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        const pressureFactor = last.pointerType === 'pen' ? 0.65 + last.pressure * 0.7 : 1;
+        ctx.lineWidth = brushSize * pressureFactor;
+        ctx.strokeStyle = color;
+      }
+      ctx.beginPath();
+      ctx.moveTo(last.midX ?? last.x, last.midY ?? last.y);
+      ctx.lineTo(last.x, last.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     isDrawingRef.current = false;
     activePointerIdRef.current = null;
     lastPointRef.current = null;
@@ -473,7 +561,7 @@ export function DrawingBoard({
     } catch {
       // Ignore
     }
-    onChangeHasContent?.(false);
+    onChangeHasContentRef.current?.(false);
   };
 
   const handleDownload = () => {
@@ -706,7 +794,6 @@ export function DrawingBoard({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onLostPointerCapture={handlePointerUp}
             className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
           />
         </div>

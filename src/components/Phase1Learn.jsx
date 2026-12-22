@@ -469,7 +469,9 @@ export function Phase1Learn({
                                   : 'bg-rose-950/40 text-rose-200'
                               }`}
                             >
-                              {isCorrect ? '✓ ถูกต้อง: ' : `✗ ยังไม่ใช่ (คำตอบที่ถูกคือ "${line.correctCategory}"): `}
+                              {isCorrect
+                                ? '✓ ถูกต้อง: '
+                                : `✗ คุณเลือก "${chosen}" — ยังไม่ใช่ (คำตอบที่ถูกคือ "${line.correctCategory}"): `}
                               {line.explanation}
                             </div>
                           )}
@@ -645,13 +647,23 @@ export function Phase1Learn({
 
                   {answered && (
                     <div
-                      className={`p-3.5 rounded-xl text-xs sm:text-sm font-thai ${
+                      className={`p-3.5 rounded-xl text-xs sm:text-sm font-thai space-y-1.5 ${
                         isCorrect
                           ? 'bg-emerald-950/40 border border-emerald-500/30 text-emerald-200'
                           : 'bg-rose-950/40 border border-rose-500/30 text-rose-200'
                       }`}
                     >
-                      {puzzle.feedback}
+                      {!isCorrect && (
+                        <div className="font-semibold text-rose-200 space-y-0.5">
+                          <div>
+                            ✗ คุณเลือก: &ldquo;<RichThaiText text={puzzle.options[selectedIdx]} />&rdquo;
+                          </div>
+                          <div className="text-emerald-300">
+                            ✓ คำตอบที่ถูกคือ: &ldquo;<RichThaiText text={puzzle.options[puzzle.correctIndex]} />&rdquo;
+                          </div>
+                        </div>
+                      )}
+                      <div>{puzzle.feedback}</div>
                     </div>
                   )}
                 </div>

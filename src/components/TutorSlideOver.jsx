@@ -17,6 +17,7 @@ import { parseAssistantMessage, snapshotDeck } from '../services/deckEdit.js';
 import { askTutor, repairHtmlWidget } from '../services/geminiApi.js';
 import { ElapsedTimer } from './ElapsedTimer.jsx';
 import { HtmlWidgetCard } from './HtmlWidgetCard.jsx';
+import { LiveThoughtBox } from './LiveThoughtBox.jsx';
 import { MarkdownThaiText } from './MarkdownThaiText.jsx';
 import { RichThaiText } from './RichThaiText.jsx';
 
@@ -180,6 +181,7 @@ export function TutorSlideOver({
 }) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [streamingThoughts, setStreamingThoughts] = useState('');
   const [error, setError] = useState('');
   const [fixingWidgetId, setFixingWidgetId] = useState(null);
   const [widgetFixErrors, setWidgetFixErrors] = useState({});
@@ -396,6 +398,7 @@ export function TutorSlideOver({
     }
 
     setError('');
+    setStreamingThoughts('');
     const userMsg = { id: `u-${Date.now()}`, role: 'user', content: trimmed };
     const nextMessages = [...messages, userMsg];
     onUpdateMessages(() => nextMessages);
@@ -411,6 +414,7 @@ export function TutorSlideOver({
         deck,
         activeCard,
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
+        onThought: setStreamingThoughts,
       });
       const elapsedSec = `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
       const replyText =
@@ -437,6 +441,7 @@ export function TutorSlideOver({
       setError(err.message || 'ไม่สามารถติดต่อติวเตอร์ได้');
     } finally {
       setIsLoading(false);
+      setStreamingThoughts('');
     }
   };
 
@@ -582,12 +587,13 @@ export function TutorSlideOver({
           })}
 
           {isLoading && (
-            <div className="flex justify-start">
+            <div className="flex flex-col items-start gap-2 max-w-[92%]">
               <div className="rounded-2xl px-4 py-3 bg-slate-950 border border-slate-800 text-slate-400 text-sm flex items-center gap-2.5">
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
                 <span>Thinking...</span>
                 <ElapsedTimer isRunning={isLoading} />
               </div>
+              {streamingThoughts && <LiveThoughtBox thoughts={streamingThoughts} />}
             </div>
           )}
 

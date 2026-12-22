@@ -25,13 +25,15 @@ function extractThinkBlocks(rawText) {
   };
 }
 
-async function callJsonWithRetry({ callFn, onProgress, maxRetries = 3 }) {
+async function callJsonWithRetry({ callFn, onProgress, onThought, maxRetries = 3 }) {
   let lastError = null;
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     if (attempt > 0) {
+      onThought?.('');
       onProgress?.(`Invalid JSON received — auto-retrying (${attempt}/${maxRetries})...`);
     }
-    const rawText = await callFn();
+    const rawResult = await callFn();
+    const rawText = typeof rawResult === 'string' ? rawResult : rawResult?.text || '';
     try {
       return parseJsonFromResponse(rawText);
     } catch (err) {
@@ -67,69 +69,104 @@ async function callProvider({
   model,
   systemInstruction = '',
   messages = [],
-  pdf = null, // { base64, fileName }
+  pdf = null, // { base64, fileName } (legacy single)
+  pdfs = null, // Array<{ base64, fileName }>
   jsonSchema = null,
   temperature = 0.3,
   includeThoughts = false,
+  onThought = null,
+  onText = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error(`Please add your ${provider.toUpperCase()} API key in Settings before using AI features.`);
   }
 
   const key = apiKey.trim();
+  const pdfList = Array.isArray(pdfs) && pdfs.length > 0 ? pdfs : pdf ? [pdf] : [];
 
   if (provider === 'gemini') {
-    const contents = messages.map((m, idx) => {
-      const parts = [];
-      if (pdf && idx === messages.length - 1 && m.role !== 'assistant') {
-        parts.push({
-          inlineData: {
-            mimeType: 'application/pdf',
-            data: pdf.base64,
-          },
+    const buildPayload = (withThinking) => {
+      const contents = messages.map((m, idx) => {
+        const parts = [];
+        if (pdfList.length > 0 && idx === messages.length - 1 && m.role !== 'assistant') {
+          for (const p of pdfList) {
+            parts.push({
+              inlineData: {
+                mimeType: 'application/pdf',
+                data: p.base64,
+              },
+            });
+          }
+        }
+        parts.push({ text: m.content });
+        return {
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts,
+        };
+      });
+
+      const payload = {
+        contents,
+        generationConfig: {
+          temperature,
+          ...(withThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
+          ...(jsonSchema
+            ? {
+                responseMimeType: 'application/json',
+                responseSchema: jsonSchema,
+              }
+            : {}),
+        },
+      };
+      if (systemInstruction) {
+        payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+      }
+      return payload;
+    };
+
+    const useStream = Boolean(onThought || onText);
+    try {
+      return await callGemini({
+        apiKey: key,
+        model,
+        payload: buildPayload(includeThoughts),
+        includeThoughts,
+        stream: useStream,
+        onThought,
+        onText,
+      });
+    } catch (err) {
+      // Some lightweight Gemini models do not support thinkingConfig; retry without it
+      if (includeThoughts && /thinking/i.test(err.message || '')) {
+        return callGemini({
+          apiKey: key,
+          model,
+          payload: buildPayload(false),
+          includeThoughts: false,
+          stream: useStream,
+          onThought,
+          onText,
         });
       }
-      parts.push({ text: m.content });
-      return {
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts,
-      };
-    });
-
-    const payload = {
-      contents,
-      generationConfig: {
-        temperature,
-        ...(includeThoughts ? { thinkingConfig: { includeThoughts: true } } : {}),
-        ...(jsonSchema
-          ? {
-              responseMimeType: 'application/json',
-              responseSchema: jsonSchema,
-            }
-          : {}),
-      },
-    };
-    if (systemInstruction) {
-      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+      throw err;
     }
-    return callGemini({ apiKey: key, model, payload, includeThoughts });
   }
 
   if (provider === 'anthropic') {
     const anthropicMessages = messages.map((m, idx) => {
-      const isLastUser = pdf && idx === messages.length - 1 && m.role !== 'assistant';
+      const isLastUser = pdfList.length > 0 && idx === messages.length - 1 && m.role !== 'assistant';
       if (isLastUser) {
         return {
           role: 'user',
           content: [
-            {
+            ...pdfList.map((p) => ({
               type: 'document',
               source: {
                 type: 'base64',
                 media_type: 'application/pdf',
-                data: pdf.base64,
+                data: p.base64,
               },
-            },
+            })),
             { type: 'text', text: m.content },
           ],
         };
@@ -176,7 +213,7 @@ async function callProvider({
 
   // OpenAI & OpenRouter share the Chat Completions format
   const isOpenRouter = provider === 'openrouter';
-  if (pdf && isOpenRouter) {
+  if (pdfList.length > 0 && isOpenRouter) {
     throw new Error(
       'Native PDF upload is supported directly with Gemini, OpenAI, and Anthropic Claude. Switch providers in Settings to upload PDFs, or use Study Topic with OpenRouter.'
     );
@@ -193,18 +230,18 @@ async function callProvider({
 
   for (let idx = 0; idx < messages.length; idx += 1) {
     const m = messages[idx];
-    const isLastUser = pdf && idx === messages.length - 1 && m.role !== 'assistant';
+    const isLastUser = pdfList.length > 0 && idx === messages.length - 1 && m.role !== 'assistant';
     if (isLastUser) {
       chatMessages.push({
         role: 'user',
         content: [
-          {
+          ...pdfList.map((p) => ({
             type: 'file',
             file: {
-              filename: pdf.fileName || 'worksheet.pdf',
-              file_data: `data:application/pdf;base64,${pdf.base64}`,
+              filename: p.fileName || 'worksheet.pdf',
+              file_data: `data:application/pdf;base64,${p.base64}`,
             },
-          },
+          })),
           { type: 'text', text: m.content },
         ],
       });
@@ -265,12 +302,39 @@ export function fileToBase64(file) {
   });
 }
 
-async function callGemini({ apiKey, model, payload, includeThoughts = false }) {
+function buildGeminiHttpError(status, apiMessage, model) {
+  if (status === 400 && /API key/i.test(apiMessage)) {
+    return new Error('Invalid Gemini API key. Please check your key in Settings.');
+  }
+  if (status === 403 || status === 401) {
+    return new Error('Gemini API key was rejected (unauthorized). Please verify your key.');
+  }
+  if (status === 404) {
+    return new Error(
+      `Model "${model}" was not found or is not enabled for your API key. Try switching models in Settings.`
+    );
+  }
+  if (status === 429) {
+    return new Error('Gemini API rate limit reached. Please wait a moment and try again.');
+  }
+  return new Error(`Gemini API error: ${apiMessage}`);
+}
+
+async function callGemini({
+  apiKey,
+  model,
+  payload,
+  includeThoughts = false,
+  stream = false,
+  onThought = null,
+  onText = null,
+}) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Please add your Gemini API key in Settings before using AI features.');
   }
 
-  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(
+  const action = stream ? 'streamGenerateContent?alt=sse&' : 'generateContent?';
+  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:${action}key=${encodeURIComponent(
     apiKey.trim()
   )}`;
 
@@ -282,27 +346,69 @@ async function callGemini({ apiKey, model, payload, includeThoughts = false }) {
     body: JSON.stringify(payload),
   });
 
-  const data = await response.json().catch(() => null);
-
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     const apiMessage = data?.error?.message || `HTTP ${response.status}`;
-    if (response.status === 400 && /API key/i.test(apiMessage)) {
-      throw new Error('Invalid Gemini API key. Please check your key in Settings.');
-    }
-    if (response.status === 403 || response.status === 401) {
-      throw new Error('Gemini API key was rejected (unauthorized). Please verify your key.');
-    }
-    if (response.status === 404) {
-      throw new Error(
-        `Model "${model}" was not found or is not enabled for your API key. Try switching models in Settings.`
-      );
-    }
-    if (response.status === 429) {
-      throw new Error('Gemini API rate limit reached. Please wait a moment and try again.');
-    }
-    throw new Error(`Gemini API error: ${apiMessage}`);
+    throw buildGeminiHttpError(response.status, apiMessage, model);
   }
 
+  if (stream && response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let thoughts = '';
+    let text = '';
+    let finishReason = '';
+
+    const processLine = (line) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) return;
+      const jsonStr = trimmed.slice(5).trim();
+      if (!jsonStr || jsonStr === '[DONE]') return;
+      let chunk;
+      try {
+        chunk = JSON.parse(jsonStr);
+      } catch {
+        return;
+      }
+      const candidate = chunk?.candidates?.[0];
+      if (candidate?.finishReason) finishReason = candidate.finishReason;
+      const parts = candidate?.content?.parts || [];
+      let thoughtChanged = false;
+      let textChanged = false;
+      for (const p of parts) {
+        if (!p.text) continue;
+        if (p.thought) {
+          thoughts += p.text;
+          thoughtChanged = true;
+        } else {
+          text += p.text;
+          textChanged = true;
+        }
+      }
+      if (thoughtChanged) onThought?.(thoughts.trim());
+      if (textChanged) onText?.(text);
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        processLine(line);
+      }
+    }
+    if (buffer) processLine(buffer);
+
+    if (!text) {
+      throw new Error(`Gemini returned an empty response (finishReason: ${finishReason || 'unknown'}).`);
+    }
+    return includeThoughts ? { text, thoughts: thoughts.trim() } : text;
+  }
+
+  const data = await response.json().catch(() => null);
   const candidate = data?.candidates?.[0];
   const parts = candidate?.content?.parts || [];
   const thoughts = parts
@@ -373,31 +479,67 @@ export async function generateStudyDeckFromPdf({
   apiKey,
   model,
   file,
+  files,
   onProgress,
+  onThought,
 }) {
-  onProgress?.('Converting PDF to Base64...');
-  const base64Data = await fileToBase64(file);
+  const fileList =
+    Array.isArray(files) && files.length > 0 ? files : file ? [file] : [];
+  if (fileList.length === 0) {
+    throw new Error('Please select at least one PDF file.');
+  }
 
-  onProgress?.(`Analyzing "${file.name}" with ${model}...`);
+  onProgress?.(
+    fileList.length === 1
+      ? 'Converting PDF to Base64...'
+      : `Converting ${fileList.length} PDFs to Base64...`
+  );
+  const pdfs = await Promise.all(
+    fileList.map(async (f) => ({
+      base64: await fileToBase64(f),
+      fileName: f.name,
+    }))
+  );
+
+  const displayLabel =
+    fileList.length === 1
+      ? `"${fileList[0].name}"`
+      : `${fileList.length} PDFs (${fileList[0].name} + ${fileList.length - 1} more)`;
+  const sourceFileName =
+    fileList.length === 1
+      ? fileList[0].name
+      : `${fileList[0].name} (+${fileList.length - 1} more)`;
+
+  const promptText =
+    fileList.length > 1
+      ? `${PDF_EXTRACTION_PROMPT}\n\nNOTE: ${fileList.length} PDF files are attached (${fileList
+          .map((f) => f.name)
+          .join(', ')}). Combine all of them into ONE unified study deck, preserving every question from every PDF in order without skipping or duplicating.`
+      : PDF_EXTRACTION_PROMPT;
+
+  onProgress?.(`Analyzing ${displayLabel} with ${model}...`);
   const parsed = await callJsonWithRetry({
     onProgress,
+    onThought,
     maxRetries: 3,
     callFn: () =>
       callProvider({
         provider,
         apiKey,
         model,
-        messages: [{ role: 'user', content: PDF_EXTRACTION_PROMPT }],
-        pdf: { base64: base64Data, fileName: file.name },
+        messages: [{ role: 'user', content: promptText }],
+        pdfs,
         jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
         temperature: 0.2,
+        includeThoughts: provider === 'gemini',
+        onThought,
       }),
   });
 
   onProgress?.('Validating & saving study deck...');
 
   return validateAndNormalizeDeck(parsed, {
-    fileName: file.name,
+    fileName: sourceFileName,
     model,
   });
 }
@@ -412,6 +554,7 @@ export async function generateStudyDeckFromTopic({
   focusNotes = '',
   questionCount = 6,
   onProgress,
+  onThought,
 }) {
   const cleanTopic = String(topic || '').trim();
   if (!cleanTopic) {
@@ -453,6 +596,7 @@ Return ONLY valid JSON matching the requested schema.`;
   onProgress?.(`Building study deck for "${cleanTopic}" with ${model}...`);
   const parsed = await callJsonWithRetry({
     onProgress,
+    onThought,
     maxRetries: 3,
     callFn: () =>
       callProvider({
@@ -462,6 +606,8 @@ Return ONLY valid JSON matching the requested schema.`;
         messages: [{ role: 'user', content: prompt }],
         jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
         temperature: 0.35,
+        includeThoughts: provider === 'gemini',
+        onThought,
       }),
   });
 
@@ -480,6 +626,7 @@ export async function generateBonusQuestions({
   deck,
   count = 3,
   onProgress,
+  onThought,
 }) {
   const existingStems = deck.questions
     .slice(0, 12)
@@ -508,6 +655,7 @@ Rules:
 
   const parsed = await callJsonWithRetry({
     onProgress,
+    onThought,
     maxRetries: 3,
     callFn: () =>
       callProvider({
@@ -517,6 +665,8 @@ Rules:
         messages: [{ role: 'user', content: prompt }],
         jsonSchema: BONUS_QUESTIONS_RESPONSE_SCHEMA,
         temperature: 0.5,
+        includeThoughts: provider === 'gemini',
+        onThought,
       }),
   });
   const rawQuestions = Array.isArray(parsed?.questions) ? parsed.questions : [];
@@ -557,6 +707,8 @@ export async function askTutor({
   deck,
   activeCard,
   messages,
+  onThought,
+  onText,
 }) {
   const cardContext = activeCard
     ? `Active Lesson Card: "${activeCard.title}" (id: ${activeCard.id}, category: ${activeCard.category})\nKey Rule: ${activeCard.keyRule}\nExplanation: ${activeCard.explanation}`
@@ -592,6 +744,8 @@ ${editableDeckJson}`;
     messages,
     temperature: 0.4,
     includeThoughts: provider === 'gemini',
+    onThought,
+    onText,
   });
 
   if (result && typeof result === 'object') {

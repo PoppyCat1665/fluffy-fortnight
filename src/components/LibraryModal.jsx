@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ElapsedTimer } from './ElapsedTimer.jsx';
+import { LiveThoughtBox } from './LiveThoughtBox.jsx';
 
 const TOPIC_EXAMPLES = [
   'ตรีโกณมิติ ม.5 พร้อมสูตรและจุดหลอก',
@@ -35,6 +36,7 @@ export function LibraryModal({
   onDeleteDeck,
   isGenerating,
   progressMessage,
+  liveThoughts = '',
   uploadError,
   hasApiKey,
   onOpenSettings,
@@ -43,7 +45,7 @@ export function LibraryModal({
   const jsonInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [createTab, setCreateTab] = useState(initialTab);
-  const [lastPdfFile, setLastPdfFile] = useState(null);
+  const [lastPdfFiles, setLastPdfFiles] = useState([]);
 
   // Custom topic form state
   const [topic, setTopic] = useState('');
@@ -67,14 +69,17 @@ export function LibraryModal({
   };
 
   const handlePdfFiles = (files) => {
-    const file = files?.[0];
-    if (!file) return;
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      alert('Please select a PDF file (.pdf).');
+    const allFiles = Array.from(files || []);
+    if (allFiles.length === 0) return;
+    const pdfFiles = allFiles.filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    if (pdfFiles.length === 0) {
+      alert('Please select PDF file(s) (.pdf).');
       return;
     }
-    setLastPdfFile(file);
-    onUploadPdf(file);
+    setLastPdfFiles(pdfFiles);
+    onUploadPdf(pdfFiles);
   };
 
   const handleJsonImport = async (e) => {
@@ -148,7 +153,7 @@ export function LibraryModal({
           {createTab === 'topic' ? (
             <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
               {isGenerating ? (
-                <div className="py-6 flex flex-col items-center gap-3 text-center">
+                <div className="py-4 flex flex-col items-center gap-3 text-center">
                   <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
                   <div className="text-sm font-medium text-indigo-200 flex items-center gap-2">
                     <span>{progressMessage}</span>
@@ -157,6 +162,7 @@ export function LibraryModal({
                   <p className="text-xs text-slate-400">
                     Creating concept cards, exam traps, mini-drills &amp; practice questions
                   </p>
+                  <LiveThoughtBox thoughts={liveThoughts} />
                 </div>
               ) : (
                 <form onSubmit={handleTopicSubmit} className="space-y-4">
@@ -329,6 +335,7 @@ export function LibraryModal({
                 ref={pdfInputRef}
                 type="file"
                 accept="application/pdf,.pdf"
+                multiple
                 className="hidden"
                 onChange={(e) => {
                   handlePdfFiles(e.target.files);
@@ -346,6 +353,7 @@ export function LibraryModal({
                   <p className="text-xs text-slate-400">
                     Using native Gemini PDF vision to preserve Thai script, underlines &amp; markers
                   </p>
+                  <LiveThoughtBox thoughts={liveThoughts} />
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -354,11 +362,11 @@ export function LibraryModal({
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-white">
-                      Upload PDF Worksheet or Study Notes
+                      Upload PDF Worksheet(s) or Study Notes
                     </h3>
                     <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-                      Converted to Base64 in-browser and analyzed natively by Gemini. No messy text
-                      extraction.
+                      Select or drop one or multiple PDFs — analyzed natively by Gemini into a unified
+                      study deck.
                     </p>
                   </div>
 
@@ -380,17 +388,17 @@ export function LibraryModal({
                       className="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors"
                     >
                       <Upload className="w-4 h-4" />
-                      Choose PDF File
+                      Choose PDF File(s)
                     </button>
                   )}
 
                   {uploadError && (
                     <div className="mt-2 p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-xs text-rose-200 text-left flex flex-wrap items-center justify-between gap-2">
                       <span className="flex-1">{uploadError}</span>
-                      {lastPdfFile && (
+                      {lastPdfFiles.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => onUploadPdf(lastPdfFile)}
+                          onClick={() => onUploadPdf(lastPdfFiles)}
                           className="min-h-[34px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-100 text-xs font-semibold inline-flex items-center gap-1 shrink-0"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />

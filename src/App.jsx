@@ -80,9 +80,11 @@ export default function App() {
   // PDF generation & bonus states
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [pdfProgressMsg, setPdfProgressMsg] = useState('');
+  const [generationThoughts, setGenerationThoughts] = useState('');
   const [pdfError, setPdfError] = useState('');
 
   const [isGeneratingBonus, setIsGeneratingBonus] = useState(false);
+  const [bonusThoughts, setBonusThoughts] = useState('');
   const [bonusError, setBonusError] = useState('');
 
   const [fixingCardWidgetId, setFixingCardWidgetId] = useState(null);
@@ -96,7 +98,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    saveDecks(decks);
+    const saved = saveDecks(decks);
+    if (!saved) {
+      setToast('Storage full — delete old decks so new topics are saved.');
+    }
   }, [decks]);
 
   useEffect(() => {
@@ -112,7 +117,9 @@ export default function App() {
     [decks, activeDeckId]
   );
 
-  const activeCard = activeDeck?.conceptCards?.[activeCardIndex] || null;
+  const cardCount = activeDeck?.conceptCards?.length || 0;
+  const safeCardIndex = cardCount > 0 ? Math.min(activeCardIndex, cardCount - 1) : 0;
+  const activeCard = activeDeck?.conceptCards?.[safeCardIndex] || null;
   const activeProgress = progressMap[activeDeck?.id] || { masteredIds: [], mistakeIds: [] };
   const activeTutorMessages = activeDeck?.tutorMessages || [];
 
@@ -489,18 +496,24 @@ export default function App() {
     setBonusError('');
   };
 
-  const handleUploadPdf = async (file) => {
+  const handleUploadPdf = async (files) => {
+    const fileList = Array.isArray(files) ? files : files ? [files] : [];
+    if (fileList.length === 0) return;
     setPdfError('');
+    setGenerationThoughts('');
     setIsGeneratingPdf(true);
-    setPdfProgressMsg('Preparing PDF...');
+    setPdfProgressMsg(
+      fileList.length === 1 ? 'Preparing PDF...' : `Preparing ${fileList.length} PDFs...`
+    );
 
     try {
       const newDeck = await generateStudyDeckFromPdf({
         provider,
         apiKey,
         model,
-        file,
+        files: fileList,
         onProgress: setPdfProgressMsg,
+        onThought: setGenerationThoughts,
       });
       setDecks((prev) => [newDeck, ...prev]);
       setActiveDeckId(newDeck.id);
@@ -513,11 +526,13 @@ export default function App() {
     } finally {
       setIsGeneratingPdf(false);
       setPdfProgressMsg('');
+      setGenerationThoughts('');
     }
   };
 
   const handleGenerateTopic = async ({ topic, level, language, questionCount, focusNotes }) => {
     setPdfError('');
+    setGenerationThoughts('');
     setIsGeneratingPdf(true);
     setPdfProgressMsg(`Generating deck for "${topic}"...`);
 
@@ -532,6 +547,7 @@ export default function App() {
         questionCount,
         focusNotes,
         onProgress: setPdfProgressMsg,
+        onThought: setGenerationThoughts,
       });
       setDecks((prev) => [newDeck, ...prev]);
       setActiveDeckId(newDeck.id);
@@ -544,6 +560,7 @@ export default function App() {
     } finally {
       setIsGeneratingPdf(false);
       setPdfProgressMsg('');
+      setGenerationThoughts('');
     }
   };
 
@@ -562,15 +579,13 @@ export default function App() {
   };
 
   const handleDeleteDeck = (deckId) => {
-    setDecks((prev) => {
-      const remaining = prev.filter((d) => d.id !== deckId);
-      if (remaining.length === 0) return [SAMPLE_DECK];
-      if (activeDeckId === deckId) {
-        setActiveDeckId(remaining[0].id);
-        setActiveCardIndex(0);
-      }
-      return remaining;
-    });
+    const remaining = decks.filter((d) => d.id !== deckId);
+    const nextDecks = remaining.length === 0 ? [SAMPLE_DECK] : remaining;
+    setDecks(nextDecks);
+    if (activeDeckId === deckId) {
+      setActiveDeckId(nextDecks[0].id);
+      setActiveCardIndex(0);
+    }
   };
 
   const handleRecordAnswer = (questionId, isCorrect) => {
@@ -609,6 +624,7 @@ export default function App() {
   const handleGenerateBonus = async () => {
     if (!activeDeck) return;
     setBonusError('');
+    setBonusThoughts('');
     setIsGeneratingBonus(true);
     try {
       const bonusQuestions = await generateBonusQuestions({
@@ -617,6 +633,7 @@ export default function App() {
         model,
         deck: activeDeck,
         count: 3,
+        onThought: setBonusThoughts,
       });
       if (bonusQuestions.length === 0) {
         throw new Error('No bonus questions were returned.');
@@ -633,6 +650,7 @@ export default function App() {
       setBonusError(err.message || 'Failed to generate bonus questions.');
     } finally {
       setIsGeneratingBonus(false);
+      setBonusThoughts('');
     }
   };
 
@@ -812,7 +830,7 @@ export default function App() {
           <div key={`learn-${activeDeck.id}`} className="anim-swap">
             <Phase1Learn
               deck={activeDeck}
-              activeCardIndex={activeCardIndex}
+              activeCardIndex={safeCardIndex}
               onChangeCardIndex={setActiveCardIndex}
               onFixCardWidget={handleFixCardWidget}
               onUndoCardWidget={handleUndoCardWidget}
@@ -836,6 +854,7 @@ export default function App() {
               onResetProgress={handleResetProgress}
               onGenerateBonus={handleGenerateBonus}
               isGeneratingBonus={isGeneratingBonus}
+              bonusThoughts={bonusThoughts}
               bonusError={bonusError}
               hasApiKey={Boolean(apiKey)}
               onOpenSettings={() => setIsSettingsOpen(true)}
@@ -880,6 +899,7 @@ export default function App() {
         onDeleteDeck={handleDeleteDeck}
         isGenerating={isGeneratingPdf}
         progressMessage={pdfProgressMsg}
+        liveThoughts={generationThoughts}
         uploadError={pdfError}
         hasApiKey={Boolean(apiKey)}
         onOpenSettings={() => setIsSettingsOpen(true)}
