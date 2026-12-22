@@ -1,11 +1,22 @@
-export const APP_VERSION = 'v1.10';
+export const APP_VERSION = 'v1.11';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.11.0',
+    date: 'Dec 22, 2026',
+    title: 'Per-Option Wrong-Answer Explanations in Mini-Drills',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Improved',
+        text: 'Tap-to-Classify Dialogue and Spot the Trap mini-drills now explain what the option you chose actually is/does first (in red), followed by the correct answer and its explanation (in green).',
+      },
+    ],
+  },
   {
     version: 'v1.10.0',
     date: 'Dec 22, 2026',
     title: 'Multi-PDF Upload, Live AI Thoughts, Drawing Board & Quiz Feedback Fixes',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',

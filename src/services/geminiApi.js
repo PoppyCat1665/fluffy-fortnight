@@ -467,9 +467,9 @@ ${LATEX_MATH_RULES}
 PHASE 1 TEACHING MODE GENERATION:
 Before the test, build a "Learn First" interactive lesson in \`conceptCards\` and \`miniDrills\`:
 - \`conceptCards\`: Break down the core rules, categories, or definitions tested in this PDF. Include real examples pulled directly from the PDF and 1–3 \`examTraps\` (จุดหลอกที่พบบ่อย) with \`howToSpot\`.
-- \`miniDrills.dialogueClassifications\`: Create 1–2 interactive tap-to-classify dialogue exercises (or sentence-classification exercises) based on the worksheet's concepts where the student taps each marked line \`(๑)\`, \`(๒)\`, \`(๓)\` to tag its category/intention.
+- \`miniDrills.dialogueClassifications\`: Create 1–2 interactive tap-to-classify dialogue exercises (or sentence-classification exercises) based on the worksheet's concepts where the student taps each marked line \`(๑)\`, \`(๒)\`, \`(๓)\` to tag its category/intention. For EVERY line, include \`categoryExplanations\` with an entry \`{ category, reason }\` for EACH category in \`categories\` explaining what that category actually does/means and why it fits or does not fit this line.
 - \`miniDrills.flashcards\`: Create 4–8 crisp flip flashcards for key terms, clues, or markers.
-- \`miniDrills.trapPuzzles\`: Create 2–4 short "Spot the Trap" multiple-choice mini-puzzles with a helpful \`hint\` and \`feedback\`.
+- \`miniDrills.trapPuzzles\`: Create 2–4 short "Spot the Trap" multiple-choice mini-puzzles with a helpful \`hint\`, \`feedback\` (explaining the correct answer), and \`optionExplanations\` (an array matching \`options\` 1:1 explaining what each option actually is / why it is a trap or correct).
 ${INITIAL_CARD_WIDGET_RULES}
 
 Return ONLY valid JSON matching the requested schema.`;
@@ -581,9 +581,9 @@ ${LATEX_MATH_RULES}
 BUILD BOTH PHASES:
 PHASE 1 — "Learn First" Interactive Lesson:
 - \`conceptCards\`: Create 4–6 clear, structured cards covering the core rules, definitions, formulas, or categories of this topic. Include concrete examples and 1–2 \`examTraps\` (จุดหลอกที่พบบ่อย) per card with \`howToSpot\`. Wrap key phrases you want visually highlighted/underlined in <u>...</u> tags.
-- \`miniDrills.dialogueClassifications\`: Create 1–2 interactive tap-to-classify exercises (dialogues, scenarios, or statements marked (๑), (๒), (๓), (๔)) where the student taps each line to tag its category, type, or concept.
+- \`miniDrills.dialogueClassifications\`: Create 1–2 interactive tap-to-classify exercises (dialogues, scenarios, or statements marked (๑), (๒), (๓), (๔)) where the student taps each line to tag its category, type, or concept. For EVERY line, include \`categoryExplanations\` with an entry \`{ category, reason }\` for EACH category in \`categories\` explaining what that category actually does/means and why it fits or does not fit this line.
 - \`miniDrills.flashcards\`: Create 5–8 crisp flip flashcards for key terms, formulas, or clues.
-- \`miniDrills.trapPuzzles\`: Create 2–4 short "Spot the Trap" multiple-choice mini-puzzles with a helpful \`hint\` and \`feedback\`.
+- \`miniDrills.trapPuzzles\`: Create 2–4 short "Spot the Trap" multiple-choice mini-puzzles with a helpful \`hint\`, \`feedback\` (explaining the correct answer), and \`optionExplanations\` (an array matching \`options\` 1:1 explaining what each option actually is / why it is a trap or correct).
 
 PHASE 2 — Practice Test:
 - \`questions\`: Create exactly ${questionCount} realistic multiple-choice questions (4 options each) testing understanding and common exam traps. Set \`isBonus: false\`.

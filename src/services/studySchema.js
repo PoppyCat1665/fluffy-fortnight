@@ -82,7 +82,15 @@ export const STUDY_DECK_RESPONSE_SCHEMA = {
                 type: 'ARRAY',
                 items: {
                   type: 'OBJECT',
-                  required: ['marker', 'speaker', 'text', 'correctCategory', 'hint', 'explanation'],
+                  required: [
+                    'marker',
+                    'speaker',
+                    'text',
+                    'correctCategory',
+                    'hint',
+                    'explanation',
+                    'categoryExplanations',
+                  ],
                   properties: {
                     marker: { type: 'STRING' },
                     speaker: { type: 'STRING' },
@@ -90,6 +98,17 @@ export const STUDY_DECK_RESPONSE_SCHEMA = {
                     correctCategory: { type: 'STRING' },
                     hint: { type: 'STRING' },
                     explanation: { type: 'STRING' },
+                    categoryExplanations: {
+                      type: 'ARRAY',
+                      items: {
+                        type: 'OBJECT',
+                        required: ['category', 'reason'],
+                        properties: {
+                          category: { type: 'STRING' },
+                          reason: { type: 'STRING' },
+                        },
+                      },
+                    },
                   },
                 },
               },
@@ -113,7 +132,16 @@ export const STUDY_DECK_RESPONSE_SCHEMA = {
           type: 'ARRAY',
           items: {
             type: 'OBJECT',
-            required: ['id', 'prompt', 'snippet', 'options', 'correctIndex', 'hint', 'feedback'],
+            required: [
+              'id',
+              'prompt',
+              'snippet',
+              'options',
+              'correctIndex',
+              'hint',
+              'feedback',
+              'optionExplanations',
+            ],
             properties: {
               id: { type: 'STRING' },
               prompt: { type: 'STRING' },
@@ -125,6 +153,10 @@ export const STUDY_DECK_RESPONSE_SCHEMA = {
               correctIndex: { type: 'INTEGER' },
               hint: { type: 'STRING' },
               feedback: { type: 'STRING' },
+              optionExplanations: {
+                type: 'ARRAY',
+                items: { type: 'STRING' },
+              },
             },
           },
         },
@@ -312,6 +344,12 @@ export function validateAndNormalizeDeck(raw, meta = {}) {
                 correctCategory: String(l?.correctCategory ?? ''),
                 hint: String(l?.hint ?? ''),
                 explanation: String(l?.explanation ?? ''),
+                categoryExplanations: Array.isArray(l?.categoryExplanations)
+                  ? l.categoryExplanations.map((c) => ({
+                      category: String(c?.category ?? ''),
+                      reason: String(c?.reason ?? ''),
+                    }))
+                  : [],
               }))
             : [],
         }))
@@ -339,6 +377,9 @@ export function validateAndNormalizeDeck(raw, meta = {}) {
             correctIndex: ci,
             hint: String(p?.hint ?? ''),
             feedback: String(p?.feedback ?? ''),
+            optionExplanations: Array.isArray(p?.optionExplanations)
+              ? p.optionExplanations.map(String)
+              : [],
           };
         })
       : [],

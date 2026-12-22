@@ -461,20 +461,46 @@ export function Phase1Learn({
                           )}
 
                           {/* Feedback once answered */}
-                          {chosen && (
-                            <div
-                              className={`mt-2.5 text-xs sm:text-sm font-thai p-2.5 rounded-xl ${
-                                isCorrect
-                                  ? 'bg-emerald-950/40 text-emerald-200'
-                                  : 'bg-rose-950/40 text-rose-200'
-                              }`}
-                            >
-                              {isCorrect
-                                ? '✓ ถูกต้อง: '
-                                : `✗ คุณเลือก "${chosen}" — ยังไม่ใช่ (คำตอบที่ถูกคือ "${line.correctCategory}"): `}
-                              {line.explanation}
-                            </div>
-                          )}
+                          {chosen && (() => {
+                            const chosenReason = line.categoryExplanations?.find(
+                              (c) => c.category?.trim() === chosen.trim()
+                            )?.reason;
+
+                            if (isCorrect) {
+                              return (
+                                <div className="mt-2.5 text-xs sm:text-sm font-thai p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200">
+                                  <span className="font-semibold">✓ ถูกต้อง ({line.correctCategory}): </span>
+                                  <RichThaiText text={line.explanation} />
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div className="mt-2.5 space-y-2">
+                                <div className="text-xs sm:text-sm font-thai p-3 rounded-xl bg-rose-950/40 border border-rose-500/35 text-rose-200 space-y-1">
+                                  <div className="font-semibold text-rose-300">
+                                    ✗ คุณเลือก &ldquo;{chosen}&rdquo;
+                                  </div>
+                                  <div className="text-slate-200">
+                                    <RichThaiText
+                                      text={
+                                        chosenReason ||
+                                        `ตัวเลือก "${chosen}" ยังไม่ตรงกับข้อความนี้`
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                                <div className="text-xs sm:text-sm font-thai p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 space-y-1">
+                                  <div className="font-semibold text-emerald-300">
+                                    ✓ คำตอบที่ถูกคือ &ldquo;{line.correctCategory}&rdquo;
+                                  </div>
+                                  <div className="text-slate-100">
+                                    <RichThaiText text={line.explanation} />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })}
@@ -646,25 +672,35 @@ export function Phase1Learn({
                   </div>
 
                   {answered && (
-                    <div
-                      className={`p-3.5 rounded-xl text-xs sm:text-sm font-thai space-y-1.5 ${
-                        isCorrect
-                          ? 'bg-emerald-950/40 border border-emerald-500/30 text-emerald-200'
-                          : 'bg-rose-950/40 border border-rose-500/30 text-rose-200'
-                      }`}
-                    >
-                      {!isCorrect && (
-                        <div className="font-semibold text-rose-200 space-y-0.5">
-                          <div>
+                    isCorrect ? (
+                      <div className="p-3.5 rounded-xl text-xs sm:text-sm font-thai bg-emerald-950/40 border border-emerald-500/30 text-emerald-200">
+                        <RichThaiText text={puzzle.feedback} />
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="p-3.5 rounded-xl text-xs sm:text-sm font-thai bg-rose-950/40 border border-rose-500/35 text-rose-200 space-y-1">
+                          <div className="font-semibold text-rose-300">
                             ✗ คุณเลือก: &ldquo;<RichThaiText text={puzzle.options[selectedIdx]} />&rdquo;
                           </div>
-                          <div className="text-emerald-300">
-                            ✓ คำตอบที่ถูกคือ: &ldquo;<RichThaiText text={puzzle.options[puzzle.correctIndex]} />&rdquo;
+                          <div className="text-slate-200">
+                            <RichThaiText
+                              text={
+                                puzzle.optionExplanations?.[selectedIdx] ||
+                                'ตัวเลือกนี้ยังไม่ใช่คำตอบที่ถูกต้อง'
+                              }
+                            />
                           </div>
                         </div>
-                      )}
-                      <div>{puzzle.feedback}</div>
-                    </div>
+                        <div className="p-3.5 rounded-xl text-xs sm:text-sm font-thai bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 space-y-1">
+                          <div className="font-semibold text-emerald-300">
+                            ✓ คำตอบที่ถูกคือ: &ldquo;<RichThaiText text={puzzle.options[puzzle.correctIndex]} />&rdquo;
+                          </div>
+                          <div className="text-slate-100">
+                            <RichThaiText text={puzzle.feedback} />
+                          </div>
+                        </div>
+                      </div>
+                    )
                   )}
                 </div>
               );
