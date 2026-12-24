@@ -1,11 +1,30 @@
-export const APP_VERSION = 'v1.11';
+export const APP_VERSION = 'v1.12';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.12.0',
+    date: 'Dec 24, 2026',
+    title: 'Large PDF Upload (Chunked Gemini Files API)',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Large PDFs over 10 MB total (including 200 MB+ files) now upload directly in 8 MB binary chunks via the Gemini resumable Files API instead of loading into base64 in memory — preventing browser Out of Memory crashes on iPad.',
+      },
+      {
+        type: 'Added',
+        text: 'Shows live upload progress (MB / total MB & %) and automatically cleans up temporary uploaded files after deck generation finishes.',
+      },
+      {
+        type: 'Improved',
+        text: 'Added a friendly size guard for non-Gemini providers over 15 MB so they suggest switching to Google Gemini or compressing instead of crashing.',
+      },
+    ],
+  },
   {
     version: 'v1.11.0',
     date: 'Dec 22, 2026',
     title: 'Per-Option Wrong-Answer Explanations in Mini-Drills',
-    tag: 'Latest',
     changes: [
       {
         type: 'Improved',

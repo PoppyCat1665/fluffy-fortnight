@@ -365,8 +365,9 @@ export function LibraryModal({
                       Upload PDF Worksheet(s) or Study Notes
                     </h3>
                     <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-                      Select or drop one or multiple PDFs — analyzed natively by Gemini into a unified
-                      study deck.
+                      Select or drop one or multiple PDFs — large files (over 10 MB, including
+                      200 MB+) automatically upload in 8 MB chunks via the Gemini Files API so
+                      your browser never runs out of memory.
                     </p>
                   </div>
 

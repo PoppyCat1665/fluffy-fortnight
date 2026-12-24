@@ -7,9 +7,16 @@ import {
 } from './studySchema.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const GEMINI_FILES_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_FILES_UPLOAD_URL = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+
+// Above 10 MB total, Gemini uses chunked resumable Files API upload (avoids base64 OOM on iPad).
+const INLINE_PDF_LIMIT_BYTES = 10 * 1024 * 1024;
+const MAX_NON_GEMINI_PDF_BYTES = 15 * 1024 * 1024;
+const UPLOAD_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MB (multiple of 256 KB)
 
 function extractThinkBlocks(rawText) {
   const source = String(rawText || '');
@@ -90,12 +97,21 @@ async function callProvider({
         const parts = [];
         if (pdfList.length > 0 && idx === messages.length - 1 && m.role !== 'assistant') {
           for (const p of pdfList) {
-            parts.push({
-              inlineData: {
-                mimeType: 'application/pdf',
-                data: p.base64,
-              },
-            });
+            if (p.fileUri) {
+              parts.push({
+                fileData: {
+                  mimeType: p.mimeType || 'application/pdf',
+                  fileUri: p.fileUri,
+                },
+              });
+            } else {
+              parts.push({
+                inlineData: {
+                  mimeType: 'application/pdf',
+                  data: p.base64,
+                },
+              });
+            }
           }
         }
         parts.push({ text: m.content });
@@ -474,6 +490,130 @@ ${INITIAL_CARD_WIDGET_RULES}
 
 Return ONLY valid JSON matching the requested schema.`;
 
+function formatMb(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function uploadFileToGemini({ apiKey, file, onProgress, fileIndex = 0, totalFiles = 1 }) {
+  const key = apiKey.trim();
+  const mimeType = file.type || 'application/pdf';
+  const label = totalFiles > 1 ? `[${fileIndex + 1}/${totalFiles}] "${file.name}"` : `"${file.name}"`;
+
+  onProgress?.(`Starting upload for ${label} (${formatMb(file.size)})...`);
+  const startRes = await fetch(
+    `${GEMINI_FILES_UPLOAD_URL}?key=${encodeURIComponent(key)}`,
+    {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(file.size),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        file: { display_name: file.name || 'worksheet.pdf' },
+      }),
+    }
+  );
+
+  if (!startRes.ok) {
+    const errData = await startRes.json().catch(() => null);
+    const apiMessage = errData?.error?.message || `HTTP ${startRes.status}`;
+    throw new Error(`Could not start Gemini file upload for ${label}: ${apiMessage}`);
+  }
+
+  const uploadUrl = startRes.headers.get('x-goog-upload-url');
+  if (!uploadUrl) {
+    throw new Error(`Gemini did not return a resumable upload URL for ${label}.`);
+  }
+
+  // Upload in 8 MB binary slices so browser/iPad memory stays low even for 200+ MB PDFs.
+  let offset = 0;
+  let finalData = null;
+  while (offset < file.size) {
+    const end = Math.min(offset + UPLOAD_CHUNK_SIZE, file.size);
+    const isLast = end >= file.size;
+    const chunk = file.slice(offset, end);
+
+    const pct = Math.min(100, Math.round((offset / file.size) * 100));
+    onProgress?.(
+      `Uploading ${label}: ${formatMb(offset)} / ${formatMb(file.size)} (${pct}%)...`
+    );
+
+    const chunkRes = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Offset': String(offset),
+        'X-Goog-Upload-Command': isLast ? 'upload, finalize' : 'upload',
+      },
+      body: chunk,
+    });
+
+    if (!chunkRes.ok) {
+      const errText = await chunkRes.text().catch(() => '');
+      throw new Error(
+        `Upload failed for ${label} at ${formatMb(offset)} (HTTP ${chunkRes.status})${
+          errText ? `: ${errText.slice(0, 160)}` : ''
+        }`
+      );
+    }
+
+    if (isLast) {
+      finalData = await chunkRes.json().catch(() => null);
+    }
+    offset = end;
+  }
+
+  let uploaded = finalData?.file;
+  if (!uploaded?.uri || !uploaded?.name) {
+    throw new Error(`Gemini file upload finished without a file URI for ${label}.`);
+  }
+
+  // Large PDFs may need server-side processing before generateContent can read them.
+  let attempts = 0;
+  while (uploaded.state === 'PROCESSING' && attempts < 90) {
+    attempts += 1;
+    onProgress?.(`Gemini is processing ${label}...`);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const pollRes = await fetch(
+      `${GEMINI_FILES_BASE}/${uploaded.name}?key=${encodeURIComponent(key)}`
+    );
+    if (!pollRes.ok) {
+      const errData = await pollRes.json().catch(() => null);
+      throw new Error(
+        `Failed checking file status for ${label}: ${errData?.error?.message || `HTTP ${pollRes.status}`}`
+      );
+    }
+    uploaded = await pollRes.json();
+  }
+
+  if (uploaded.state === 'FAILED') {
+    throw new Error(`Gemini could not process ${label}. The PDF may be corrupted or too dense.`);
+  }
+  if (uploaded.state === 'PROCESSING') {
+    throw new Error(`Gemini timed out while processing ${label}. Please try again.`);
+  }
+
+  return {
+    name: uploaded.name,
+    uri: uploaded.uri,
+    mimeType: uploaded.mimeType || mimeType,
+    displayName: file.name,
+  };
+}
+
+async function deleteGeminiFile({ apiKey, fileName }) {
+  if (!apiKey || !fileName) return;
+  try {
+    await fetch(`${GEMINI_FILES_BASE}/${fileName}?key=${encodeURIComponent(apiKey.trim())}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    // Best-effort cleanup only
+  }
+}
+
 export async function generateStudyDeckFromPdf({
   provider = 'gemini',
   apiKey,
@@ -489,59 +629,100 @@ export async function generateStudyDeckFromPdf({
     throw new Error('Please select at least one PDF file.');
   }
 
-  onProgress?.(
-    fileList.length === 1
-      ? 'Converting PDF to Base64...'
-      : `Converting ${fileList.length} PDFs to Base64...`
-  );
-  const pdfs = await Promise.all(
-    fileList.map(async (f) => ({
-      base64: await fileToBase64(f),
-      fileName: f.name,
-    }))
-  );
+  const totalBytes = fileList.reduce((sum, f) => sum + (f.size || 0), 0);
+  const useGeminiFilesApi = provider === 'gemini' && totalBytes > INLINE_PDF_LIMIT_BYTES;
 
-  const displayLabel =
-    fileList.length === 1
-      ? `"${fileList[0].name}"`
-      : `${fileList.length} PDFs (${fileList[0].name} + ${fileList.length - 1} more)`;
-  const sourceFileName =
-    fileList.length === 1
-      ? fileList[0].name
-      : `${fileList[0].name} (+${fileList.length - 1} more)`;
+  if (!useGeminiFilesApi && provider !== 'gemini' && totalBytes > MAX_NON_GEMINI_PDF_BYTES) {
+    throw new Error(
+      `Total PDF size is ${formatMb(totalBytes)}, which is too large for inline upload on ${provider.toUpperCase()} (causes browser Out of Memory). Switch to Google Gemini in Settings to upload large PDFs via chunked Files API, or compress/split the PDF under 15 MB.`
+    );
+  }
 
-  const promptText =
-    fileList.length > 1
-      ? `${PDF_EXTRACTION_PROMPT}\n\nNOTE: ${fileList.length} PDF files are attached (${fileList
-          .map((f) => f.name)
-          .join(', ')}). Combine all of them into ONE unified study deck, preserving every question from every PDF in order without skipping or duplicating.`
-      : PDF_EXTRACTION_PROMPT;
+  let pdfs = [];
+  const uploadedFileNames = [];
 
-  onProgress?.(`Analyzing ${displayLabel} with ${model}...`);
-  const parsed = await callJsonWithRetry({
-    onProgress,
-    onThought,
-    maxRetries: 3,
-    callFn: () =>
-      callProvider({
-        provider,
-        apiKey,
-        model,
-        messages: [{ role: 'user', content: promptText }],
-        pdfs,
-        jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
-        temperature: 0.2,
-        includeThoughts: provider === 'gemini',
-        onThought,
-      }),
-  });
+  try {
+    if (useGeminiFilesApi) {
+      if (!apiKey || !apiKey.trim()) {
+        throw new Error('Please add your Gemini API key in Settings before using AI features.');
+      }
+      for (let i = 0; i < fileList.length; i += 1) {
+        const uploaded = await uploadFileToGemini({
+          apiKey,
+          file: fileList[i],
+          onProgress,
+          fileIndex: i,
+          totalFiles: fileList.length,
+        });
+        uploadedFileNames.push(uploaded.name);
+        pdfs.push({
+          fileUri: uploaded.uri,
+          mimeType: uploaded.mimeType,
+          fileName: uploaded.displayName,
+        });
+      }
+    } else {
+      onProgress?.(
+        fileList.length === 1
+          ? 'Converting PDF to Base64...'
+          : `Converting ${fileList.length} PDFs to Base64...`
+      );
+      pdfs = await Promise.all(
+        fileList.map(async (f) => ({
+          base64: await fileToBase64(f),
+          fileName: f.name,
+        }))
+      );
+    }
 
-  onProgress?.('Validating & saving study deck...');
+    const displayLabel =
+      fileList.length === 1
+        ? `"${fileList[0].name}"`
+        : `${fileList.length} PDFs (${fileList[0].name} + ${fileList.length - 1} more)`;
+    const sourceFileName =
+      fileList.length === 1
+        ? fileList[0].name
+        : `${fileList[0].name} (+${fileList.length - 1} more)`;
 
-  return validateAndNormalizeDeck(parsed, {
-    fileName: sourceFileName,
-    model,
-  });
+    const promptText =
+      fileList.length > 1
+        ? `${PDF_EXTRACTION_PROMPT}\n\nNOTE: ${fileList.length} PDF files are attached (${fileList
+            .map((f) => f.name)
+            .join(', ')}). Combine all of them into ONE unified study deck, preserving every question from every PDF in order without skipping or duplicating.`
+        : PDF_EXTRACTION_PROMPT;
+
+    onProgress?.(`Analyzing ${displayLabel} with ${model}...`);
+    const parsed = await callJsonWithRetry({
+      onProgress,
+      onThought,
+      maxRetries: 3,
+      callFn: () =>
+        callProvider({
+          provider,
+          apiKey,
+          model,
+          messages: [{ role: 'user', content: promptText }],
+          pdfs,
+          jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
+          temperature: 0.2,
+          includeThoughts: provider === 'gemini',
+          onThought,
+        }),
+    });
+
+    onProgress?.('Validating & saving study deck...');
+
+    return validateAndNormalizeDeck(parsed, {
+      fileName: sourceFileName,
+      model,
+    });
+  } finally {
+    if (uploadedFileNames.length > 0) {
+      Promise.allSettled(
+        uploadedFileNames.map((fileName) => deleteGeminiFile({ apiKey, fileName }))
+      );
+    }
+  }
 }
 
 export async function generateStudyDeckFromTopic({
