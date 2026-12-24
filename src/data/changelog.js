@@ -1,11 +1,22 @@
-export const APP_VERSION = 'v1.12';
+export const APP_VERSION = 'v1.13';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.13.0',
+    date: 'Dec 25, 2026',
+    title: 'LaTeX Rendering Across All Remaining Fields',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Fixed',
+        text: 'Rendered LaTeX/KaTeX in deck title & summary banners, Tap-to-Classify Dialogue hints, Spot the Trap hints, dialogue titles/instructions/categories/badges, concept card titles/categories, and quiz passage titles.',
+      },
+    ],
+  },
   {
     version: 'v1.12.0',
     date: 'Dec 24, 2026',
     title: 'Large PDF Upload (Chunked Gemini Files API)',
-    tag: 'Latest',
     changes: [
       {
         type: 'Added',

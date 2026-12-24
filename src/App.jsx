@@ -15,6 +15,7 @@ import { DrawingBoard } from './components/DrawingBoard.jsx';
 import { LibraryModal } from './components/LibraryModal.jsx';
 import { Phase1Learn } from './components/Phase1Learn.jsx';
 import { Phase2Quiz } from './components/Phase2Quiz.jsx';
+import { RichThaiText } from './components/RichThaiText.jsx';
 import { SettingsDrawer } from './components/SettingsDrawer.jsx';
 import { TutorSlideOver } from './components/TutorSlideOver.jsx';
 import { APP_VERSION } from './data/changelog.js';
@@ -770,11 +771,11 @@ export default function App() {
                   )}
                 </div>
                 <h1 className="text-xl sm:text-2xl font-bold text-white font-thai leading-snug">
-                  {activeDeck.title}
+                  <RichThaiText text={activeDeck.title} />
                 </h1>
                 {activeDeck.summary && (
                   <p className="text-xs sm:text-sm text-slate-300 font-thai leading-relaxed max-w-3xl">
-                    {activeDeck.summary}
+                    <RichThaiText text={activeDeck.summary} />
                   </p>
                 )}
               </div>

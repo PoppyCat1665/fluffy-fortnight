@@ -109,7 +109,7 @@ export function Phase1Learn({
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
                   }`}
                 >
-                  {idx + 1}. {card.category || `Concept ${idx + 1}`}
+                  {idx + 1}. <RichThaiText text={card.category || `Concept ${idx + 1}`} />
                 </button>
               );
             })}
@@ -126,7 +126,7 @@ export function Phase1Learn({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-thai">
-                {activeCard.category}
+                <RichThaiText text={activeCard.category} />
               </span>
               <span className="text-xs text-slate-400 font-mono">
                 Card {activeCardIndex + 1} / {cards.length}
@@ -134,7 +134,7 @@ export function Phase1Learn({
             </div>
 
             <h3 className="text-xl sm:text-2xl font-bold text-white font-thai leading-snug">
-              {activeCard.title}
+              <RichThaiText text={activeCard.title} />
             </h3>
 
             <p className="text-sm sm:text-base text-slate-200 font-thai leading-relaxed">
@@ -339,10 +339,10 @@ export function Phase1Learn({
                 >
                   <div>
                     <h3 className="text-base sm:text-lg font-bold text-white font-thai">
-                      {drill.title}
+                      <RichThaiText text={drill.title} />
                     </h3>
                     <p className="text-xs sm:text-sm text-slate-400 mt-1 font-thai">
-                      {drill.instruction}
+                      <RichThaiText text={drill.instruction} />
                     </p>
                   </div>
 
@@ -400,7 +400,7 @@ export function Phase1Learn({
                                 ) : (
                                   <XCircle className="w-3.5 h-3.5" />
                                 )}
-                                {chosen}
+                                <RichThaiText text={chosen} />
                               </span>
                             ) : (
                               <span className="shrink-0 text-xs text-cyan-400 font-medium">
@@ -432,7 +432,7 @@ export function Phase1Learn({
                                         : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
                                     }`}
                                   >
-                                    {cat}
+                                    <RichThaiText text={cat} />
                                   </button>
                                 ))}
                                 {line.hint && (
@@ -454,7 +454,7 @@ export function Phase1Learn({
 
                               {showHint && (
                                 <p className="text-xs text-amber-200/90 font-thai">
-                                  💡 {line.hint}
+                                  💡 <RichThaiText text={line.hint} />
                                 </p>
                               )}
                             </div>
@@ -469,7 +469,9 @@ export function Phase1Learn({
                             if (isCorrect) {
                               return (
                                 <div className="mt-2.5 text-xs sm:text-sm font-thai p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200">
-                                  <span className="font-semibold">✓ ถูกต้อง ({line.correctCategory}): </span>
+                                  <span className="font-semibold">
+                                    ✓ ถูกต้อง (<RichThaiText text={line.correctCategory} />):{' '}
+                                  </span>
                                   <RichThaiText text={line.explanation} />
                                 </div>
                               );
@@ -479,7 +481,7 @@ export function Phase1Learn({
                               <div className="mt-2.5 space-y-2">
                                 <div className="text-xs sm:text-sm font-thai p-3 rounded-xl bg-rose-950/40 border border-rose-500/35 text-rose-200 space-y-1">
                                   <div className="font-semibold text-rose-300">
-                                    ✗ คุณเลือก &ldquo;{chosen}&rdquo;
+                                    ✗ คุณเลือก &ldquo;<RichThaiText text={chosen} />&rdquo;
                                   </div>
                                   <div className="text-slate-200">
                                     <RichThaiText
@@ -492,7 +494,7 @@ export function Phase1Learn({
                                 </div>
                                 <div className="text-xs sm:text-sm font-thai p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 space-y-1">
                                   <div className="font-semibold text-emerald-300">
-                                    ✓ คำตอบที่ถูกคือ &ldquo;{line.correctCategory}&rdquo;
+                                    ✓ คำตอบที่ถูกคือ &ldquo;<RichThaiText text={line.correctCategory} />&rdquo;
                                   </div>
                                   <div className="text-slate-100">
                                     <RichThaiText text={line.explanation} />
@@ -638,7 +640,7 @@ export function Phase1Learn({
 
                   {showHint && (
                     <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/20 text-xs sm:text-sm text-amber-200 font-thai">
-                      💡 {puzzle.hint}
+                      💡 <RichThaiText text={puzzle.hint} />
                     </div>
                   )}
 

@@ -280,7 +280,7 @@ export function Phase2Quiz({
               <div className="rounded-2xl bg-slate-950/80 border border-slate-800 p-4 sm:p-5 space-y-2.5">
                 {activeQuestion.passageTitle && (
                   <div className="text-xs font-semibold uppercase tracking-wider text-cyan-400 font-thai">
-                    {activeQuestion.passageTitle}
+                    <RichThaiText text={activeQuestion.passageTitle} />
                   </div>
                 )}
                 <div className="space-y-2">
