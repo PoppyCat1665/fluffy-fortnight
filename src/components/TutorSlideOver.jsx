@@ -177,6 +177,7 @@ export function TutorSlideOver({
   provider = 'gemini',
   apiKey,
   model,
+  thinkingLevel = 'auto',
   onOpenSettings,
 }) {
   const [input, setInput] = useState('');
@@ -414,6 +415,7 @@ export function TutorSlideOver({
         deck,
         activeCard,
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
+        thinkingLevel,
         onThought: setStreamingThoughts,
       });
       const elapsedSec = `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;

@@ -36,6 +36,7 @@ import {
   loadProvider,
   loadProviderKeys,
   loadProviderModels,
+  loadThinkingLevel,
   parseImportedDeckJson,
   saveActiveDeckId,
   saveDecks,
@@ -43,12 +44,14 @@ import {
   saveProvider,
   saveProviderKeys,
   saveProviderModels,
+  saveThinkingLevel,
 } from './services/storage.js';
 
 export default function App() {
   const [provider, setProvider] = useState(() => loadProvider());
   const [providerKeys, setProviderKeys] = useState(() => loadProviderKeys());
   const [providerModels, setProviderModels] = useState(() => loadProviderModels());
+  const [thinkingLevel, setThinkingLevel] = useState(() => loadThinkingLevel());
 
   const activeProviderMeta = getProviderMeta(provider);
   const apiKey = providerKeys[provider] || '';
@@ -490,6 +493,11 @@ export default function App() {
     });
   };
 
+  const handleChangeThinkingLevel = (nextLevel) => {
+    setThinkingLevel(nextLevel);
+    saveThinkingLevel(nextLevel);
+  };
+
   const handleSelectDeck = (deckId) => {
     setActiveDeckId(deckId);
     setActiveCardIndex(0);
@@ -513,6 +521,7 @@ export default function App() {
         apiKey,
         model,
         files: fileList,
+        thinkingLevel,
         onProgress: setPdfProgressMsg,
         onThought: setGenerationThoughts,
       });
@@ -547,6 +556,7 @@ export default function App() {
         language,
         questionCount,
         focusNotes,
+        thinkingLevel,
         onProgress: setPdfProgressMsg,
         onThought: setGenerationThoughts,
       });
@@ -634,6 +644,7 @@ export default function App() {
         model,
         deck: activeDeck,
         count: 3,
+        thinkingLevel,
         onThought: setBonusThoughts,
       });
       if (bonusQuestions.length === 0) {
@@ -880,6 +891,8 @@ export default function App() {
         onSaveProviderKey={handleSaveProviderKey}
         providerModels={providerModels}
         onSaveProviderModel={handleSaveProviderModel}
+        thinkingLevel={thinkingLevel}
+        onChangeThinkingLevel={handleChangeThinkingLevel}
       />
 
       <LibraryModal
@@ -921,6 +934,7 @@ export default function App() {
           apiKey={apiKey}
           provider={provider}
           model={model}
+          thinkingLevel={thinkingLevel}
           onOpenSettings={() => setIsSettingsOpen(true)}
         />
       )}

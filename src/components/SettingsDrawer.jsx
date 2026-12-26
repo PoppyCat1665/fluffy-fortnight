@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Brain,
   Check,
   ExternalLink,
   Eye,
@@ -10,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { PROVIDERS, getProviderMeta } from '../services/storage.js';
+import { PROVIDERS, THINKING_LEVELS, getProviderMeta } from '../services/storage.js';
 
 export function SettingsDrawer({
   isOpen,
@@ -21,6 +22,8 @@ export function SettingsDrawer({
   onSaveProviderKey,
   providerModels,
   onSaveProviderModel,
+  thinkingLevel = 'auto',
+  onChangeThinkingLevel,
 }) {
   const activeMeta = getProviderMeta(provider);
   const currentKey = providerKeys?.[provider] || '';
@@ -97,7 +100,7 @@ export function SettingsDrawer({
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               AI Provider
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {PROVIDERS.map((p) => {
                 const isSelected = p.id === provider;
                 const hasKey = Boolean(providerKeys?.[p.id]);
@@ -258,7 +261,7 @@ export function SettingsDrawer({
                   type="text"
                   value={draftCustomModel}
                   onChange={(e) => setDraftCustomModel(e.target.value)}
-                  placeholder="e.g. deepseek/deepseek-r1"
+                  placeholder="e.g. deepseek-reasoner"
                   spellCheck={false}
                   className="flex-1 min-h-[42px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
@@ -270,6 +273,41 @@ export function SettingsDrawer({
                 </button>
               </div>
             </form>
+          </div>
+
+          {/* Thinking Level */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-800/80">
+            <div className="flex items-center gap-2">
+              <Brain className="w-4 h-4 text-cyan-400" />
+              <span className="text-sm font-medium text-slate-200">Thinking Level</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {THINKING_LEVELS.map((lvl) => {
+                const isSelected = thinkingLevel === lvl.id;
+                return (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => onChangeThinkingLevel?.(lvl.id)}
+                    className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                      isSelected
+                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-sm'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                    title={lvl.description}
+                  >
+                    {lvl.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              {THINKING_LEVELS.find((l) => l.id === thinkingLevel)?.description ||
+                'Let the model choose'}{' '}
+              · Applied when supported (Gemini <code className="text-slate-300">thinkingLevel</code>,
+              OpenAI <code className="text-slate-300">reasoning_effort</code>, Claude extended
+              thinking; DeepSeek Reasoner streams <code className="text-slate-300">reasoning_content</code>).
+            </p>
           </div>
         </div>
       </div>

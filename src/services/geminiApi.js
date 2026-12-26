@@ -11,6 +11,7 @@ const GEMINI_FILES_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const GEMINI_FILES_UPLOAD_URL = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 
 // Above 10 MB total, Gemini uses chunked resumable Files API upload (avoids base64 OOM on iPad).
@@ -81,6 +82,7 @@ async function callProvider({
   jsonSchema = null,
   temperature = 0.3,
   includeThoughts = false,
+  thinkingLevel = 'auto',
   onThought = null,
   onText = null,
 }) {
@@ -121,11 +123,21 @@ async function callProvider({
         };
       });
 
+      const levelUpper = ['low', 'medium', 'high'].includes(thinkingLevel)
+        ? thinkingLevel.toUpperCase()
+        : null;
+      const thinkingConfig =
+        withThinking === 'full'
+          ? { includeThoughts: true, ...(levelUpper ? { thinkingLevel: levelUpper } : {}) }
+          : withThinking === 'thoughts-only'
+          ? { includeThoughts: true }
+          : null;
+
       const payload = {
         contents,
         generationConfig: {
           temperature,
-          ...(withThinking ? { thinkingConfig: { includeThoughts: true } } : {}),
+          ...(thinkingConfig ? { thinkingConfig } : {}),
           ...(jsonSchema
             ? {
                 responseMimeType: 'application/json',
@@ -141,31 +153,57 @@ async function callProvider({
     };
 
     const useStream = Boolean(onThought || onText);
-    try {
-      return await callGemini({
-        apiKey: key,
-        model,
-        payload: buildPayload(includeThoughts),
-        includeThoughts,
-        stream: useStream,
-        onThought,
-        onText,
-      });
-    } catch (err) {
-      // Some lightweight Gemini models do not support thinkingConfig; retry without it
-      if (includeThoughts && /thinking/i.test(err.message || '')) {
-        return callGemini({
+    const wantsThinking = includeThoughts || thinkingLevel !== 'auto';
+    if (wantsThinking) {
+      try {
+        return await callGemini({
           apiKey: key,
           model,
-          payload: buildPayload(false),
-          includeThoughts: false,
+          payload: buildPayload('full'),
+          includeThoughts: true,
           stream: useStream,
           onThought,
           onText,
         });
+      } catch (err) {
+        if (/thinking/i.test(err.message || '')) {
+          if (thinkingLevel !== 'auto') {
+            try {
+              return await callGemini({
+                apiKey: key,
+                model,
+                payload: buildPayload('thoughts-only'),
+                includeThoughts: true,
+                stream: useStream,
+                onThought,
+                onText,
+              });
+            } catch (err2) {
+              if (!/thinking/i.test(err2.message || '')) throw err2;
+            }
+          }
+          return callGemini({
+            apiKey: key,
+            model,
+            payload: buildPayload(false),
+            includeThoughts: false,
+            stream: useStream,
+            onThought,
+            onText,
+          });
+        }
+        throw err;
       }
-      throw err;
     }
+    return callGemini({
+      apiKey: key,
+      model,
+      payload: buildPayload(false),
+      includeThoughts: false,
+      stream: useStream,
+      onThought,
+      onText,
+    });
   }
 
   if (provider === 'anthropic') {
@@ -193,49 +231,81 @@ async function callProvider({
       };
     });
 
-    const body = {
-      model,
-      max_tokens: 8192,
-      messages: anthropicMessages,
-    };
     const effectiveSystem = jsonSchema
       ? `${systemInstruction}\n\nIMPORTANT: Return ONLY a valid JSON object matching this schema:\n${JSON.stringify(jsonSchema)}`.trim()
       : systemInstruction;
-    if (effectiveSystem) body.system = effectiveSystem;
 
-    const response = await fetch(ANTHROPIC_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify(body),
-    });
+    const budgetMap = { low: 1024, medium: 4096, high: 10000 };
+    const thinkingBudget = budgetMap[thinkingLevel] || 0;
 
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
-      const msg = data?.error?.message || `HTTP ${response.status}`;
-      throw new Error(`Anthropic API error: ${msg}`);
+    const doAnthropic = async (useThinking) => {
+      const body = {
+        model,
+        max_tokens: useThinking ? thinkingBudget + 8192 : 8192,
+        messages: anthropicMessages,
+        ...(useThinking ? { thinking: { type: 'enabled', budget_tokens: thinkingBudget } } : {}),
+      };
+      if (effectiveSystem) body.system = effectiveSystem;
+
+      const response = await fetch(ANTHROPIC_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify(body),
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const msg = data?.error?.message || `HTTP ${response.status}`;
+        throw new Error(`Anthropic API error: ${msg}`);
+      }
+      const thoughts = (data?.content || [])
+        .filter((c) => c.type === 'thinking' && c.thinking)
+        .map((c) => c.thinking)
+        .join('\n\n')
+        .trim();
+      const text = (data?.content || [])
+        .filter((c) => c.type === 'text')
+        .map((c) => c.text)
+        .join('');
+      if (!text) throw new Error('Anthropic returned an empty response.');
+      if (thoughts) onThought?.(thoughts);
+      return includeThoughts || thoughts ? { text, thoughts } : text;
+    };
+
+    if (thinkingBudget > 0) {
+      try {
+        return await doAnthropic(true);
+      } catch (err) {
+        if (/thinking/i.test(err.message || '')) {
+          return doAnthropic(false);
+        }
+        throw err;
+      }
     }
-    const text = (data?.content || [])
-      .filter((c) => c.type === 'text')
-      .map((c) => c.text)
-      .join('');
-    if (!text) throw new Error('Anthropic returned an empty response.');
-    return text;
+    return doAnthropic(false);
   }
 
-  // OpenAI & OpenRouter share the Chat Completions format
+  // OpenAI, OpenRouter, and DeepSeek share the Chat Completions format
   const isOpenRouter = provider === 'openrouter';
-  if (pdfList.length > 0 && isOpenRouter) {
+  const isDeepSeek = provider === 'deepseek';
+  const providerLabel = isDeepSeek ? 'DeepSeek' : isOpenRouter ? 'OpenRouter' : 'OpenAI';
+
+  if (pdfList.length > 0 && (isOpenRouter || isDeepSeek)) {
     throw new Error(
-      'Native PDF upload is supported directly with Gemini, OpenAI, and Anthropic Claude. Switch providers in Settings to upload PDFs, or use Study Topic with OpenRouter.'
+      `Native PDF upload is supported directly with Gemini, OpenAI, and Anthropic Claude. Switch providers in Settings to upload PDFs, or use Study Topic with ${providerLabel}.`
     );
   }
 
-  const endpoint = isOpenRouter ? OPENROUTER_API_URL : OPENAI_API_URL;
+  const endpoint = isDeepSeek
+    ? DEEPSEEK_API_URL
+    : isOpenRouter
+    ? OPENROUTER_API_URL
+    : OPENAI_API_URL;
   const chatMessages = [];
   const effectiveSystem = jsonSchema
     ? `${systemInstruction}\n\nIMPORTANT: Return ONLY a valid JSON object matching this schema:\n${JSON.stringify(jsonSchema)}`.trim()
@@ -278,27 +348,99 @@ async function callProvider({
     headers['X-Title'] = 'StudyForge AI';
   }
 
-  const body = {
-    model,
-    messages: chatMessages,
-    temperature,
-    ...(jsonSchema && !isOpenRouter ? { response_format: { type: 'json_object' } } : {}),
+  const isDeepSeekReasoner = isDeepSeek && /reasoner/i.test(model);
+  const useStream = Boolean((onThought || onText) && (isDeepSeekReasoner || isDeepSeek));
+  const canUseReasoningEffort =
+    !isDeepSeek && ['low', 'medium', 'high'].includes(thinkingLevel);
+
+  const doChatCompletion = async (withReasoningEffort) => {
+    const body = {
+      model,
+      messages: chatMessages,
+      ...(isDeepSeekReasoner ? {} : { temperature }),
+      ...(withReasoningEffort ? { reasoning_effort: thinkingLevel } : {}),
+      ...(jsonSchema && !isOpenRouter ? { response_format: { type: 'json_object' } } : {}),
+      ...(useStream ? { stream: true } : {}),
+    };
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      const msg = data?.error?.message || `HTTP ${response.status}`;
+      throw new Error(`${providerLabel} API error: ${msg}`);
+    }
+
+    if (useStream && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let thoughts = '';
+      let text = '';
+
+      const processLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) return;
+        const jsonStr = trimmed.slice(5).trim();
+        if (!jsonStr || jsonStr === '[DONE]') return;
+        let chunk;
+        try {
+          chunk = JSON.parse(jsonStr);
+        } catch {
+          return;
+        }
+        const delta = chunk?.choices?.[0]?.delta;
+        if (!delta) return;
+        if (delta.reasoning_content) {
+          thoughts += delta.reasoning_content;
+          onThought?.(thoughts.trim());
+        }
+        if (delta.content) {
+          text += delta.content;
+          onText?.(text);
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          processLine(line);
+        }
+      }
+      if (buffer) processLine(buffer);
+
+      if (!text) throw new Error(`${providerLabel} returned an empty response.`);
+      return includeThoughts || thoughts ? { text, thoughts: thoughts.trim() } : text;
+    }
+
+    const data = await response.json().catch(() => null);
+    const msgObj = data?.choices?.[0]?.message;
+    const text = msgObj?.content || '';
+    const thoughts = String(msgObj?.reasoning_content || '').trim();
+    if (!text) throw new Error(`${providerLabel} returned an empty response.`);
+    if (thoughts) onThought?.(thoughts);
+    return includeThoughts || thoughts ? { text, thoughts } : text;
   };
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
-
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const msg = data?.error?.message || `HTTP ${response.status}`;
-    throw new Error(`${isOpenRouter ? 'OpenRouter' : 'OpenAI'} API error: ${msg}`);
+  if (canUseReasoningEffort) {
+    try {
+      return await doChatCompletion(true);
+    } catch (err) {
+      if (/reasoning_effort|unsupported/i.test(err.message || '')) {
+        return doChatCompletion(false);
+      }
+      throw err;
+    }
   }
-  const text = data?.choices?.[0]?.message?.content || '';
-  if (!text) throw new Error(`${isOpenRouter ? 'OpenRouter' : 'OpenAI'} returned an empty response.`);
-  return text;
+  return doChatCompletion(false);
 }
 
 export function fileToBase64(file) {
@@ -620,6 +762,7 @@ export async function generateStudyDeckFromPdf({
   model,
   file,
   files,
+  thinkingLevel = 'auto',
   onProgress,
   onThought,
 }) {
@@ -706,6 +849,7 @@ export async function generateStudyDeckFromPdf({
           jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
           temperature: 0.2,
           includeThoughts: provider === 'gemini',
+          thinkingLevel,
           onThought,
         }),
     });
@@ -734,6 +878,7 @@ export async function generateStudyDeckFromTopic({
   language = 'auto',
   focusNotes = '',
   questionCount = 6,
+  thinkingLevel = 'auto',
   onProgress,
   onThought,
 }) {
@@ -787,7 +932,8 @@ Return ONLY valid JSON matching the requested schema.`;
         messages: [{ role: 'user', content: prompt }],
         jsonSchema: STUDY_DECK_RESPONSE_SCHEMA,
         temperature: 0.35,
-        includeThoughts: provider === 'gemini',
+        includeThoughts: provider === 'gemini' || (provider === 'deepseek' && /reasoner/i.test(model)),
+        thinkingLevel,
         onThought,
       }),
   });
@@ -806,6 +952,7 @@ export async function generateBonusQuestions({
   model,
   deck,
   count = 3,
+  thinkingLevel = 'auto',
   onProgress,
   onThought,
 }) {
@@ -846,7 +993,8 @@ Rules:
         messages: [{ role: 'user', content: prompt }],
         jsonSchema: BONUS_QUESTIONS_RESPONSE_SCHEMA,
         temperature: 0.5,
-        includeThoughts: provider === 'gemini',
+        includeThoughts: provider === 'gemini' || (provider === 'deepseek' && /reasoner/i.test(model)),
+        thinkingLevel,
         onThought,
       }),
   });
@@ -888,6 +1036,7 @@ export async function askTutor({
   deck,
   activeCard,
   messages,
+  thinkingLevel = 'auto',
   onThought,
   onText,
 }) {
@@ -924,7 +1073,8 @@ ${editableDeckJson}`;
     systemInstruction,
     messages,
     temperature: 0.4,
-    includeThoughts: provider === 'gemini',
+    includeThoughts: provider === 'gemini' || (provider === 'deepseek' && /reasoner/i.test(model)),
+    thinkingLevel,
     onThought,
     onText,
   });

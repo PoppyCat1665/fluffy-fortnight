@@ -1,11 +1,26 @@
-export const APP_VERSION = 'v1.13';
+export const APP_VERSION = 'v1.14';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: 'v1.14.0',
+    date: 'Dec 26, 2026',
+    title: 'DeepSeek Provider & Thinking Level Control',
+    tag: 'Latest',
+    changes: [
+      {
+        type: 'Added',
+        text: 'Added DeepSeek as a BYOK AI provider with DeepSeek Chat (V3) and DeepSeek Reasoner (R1), including live streaming of reasoning_content thoughts.',
+      },
+      {
+        type: 'Added',
+        text: 'Added a Thinking Level selector (Auto / Low / Medium / High) in Settings — applied automatically for Gemini (thinkingLevel), OpenAI/OpenRouter (reasoning_effort), and Claude (extended thinking budgets) with graceful fallbacks.',
+      },
+    ],
+  },
   {
     version: 'v1.13.0',
     date: 'Dec 25, 2026',
     title: 'LaTeX Rendering Across All Remaining Fields',
-    tag: 'Latest',
     changes: [
       {
         type: 'Fixed',

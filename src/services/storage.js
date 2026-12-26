@@ -6,10 +6,19 @@ export const STORAGE_KEYS = {
   PROVIDER: 'studyforge_active_provider_v1',
   PROVIDER_KEYS: 'studyforge_provider_keys_v1',
   PROVIDER_MODELS: 'studyforge_provider_models_v1',
+  THINKING_LEVEL: 'studyforge_thinking_level_v1',
   DECKS: 'studyforge_decks_v1',
   ACTIVE_DECK_ID: 'studyforge_active_deck_id',
   PROGRESS: 'studyforge_progress_v1',
 };
+
+export const THINKING_LEVELS = [
+  { id: 'auto', label: 'Auto', description: 'Let the model choose' },
+  { id: 'low', label: 'Low', description: 'Faster, lighter reasoning' },
+  { id: 'medium', label: 'Medium', description: 'Balanced depth & speed' },
+  { id: 'high', label: 'High', description: 'Deepest reasoning' },
+];
+export const DEFAULT_THINKING_LEVEL = 'auto';
 
 export const PROVIDERS = [
   {
@@ -136,6 +145,27 @@ export const PROVIDERS = [
       },
     ],
   },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    shortName: 'DeepSeek',
+    placeholder: 'sk-...',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+    defaultModel: 'deepseek-chat',
+    supportsNativePdf: false,
+    models: [
+      {
+        id: 'deepseek-chat',
+        label: 'DeepSeek Chat (V3)',
+        description: 'Fast everyday explanations, study decks & tutoring',
+      },
+      {
+        id: 'deepseek-reasoner',
+        label: 'DeepSeek Reasoner (R1)',
+        description: 'Deep step-by-step reasoning with visible thought process',
+      },
+    ],
+  },
 ];
 
 export const DEFAULT_PROVIDER = 'gemini';
@@ -144,6 +174,24 @@ export const DEFAULT_MODEL = PROVIDERS[0].defaultModel;
 
 export function getProviderMeta(providerId) {
   return PROVIDERS.find((p) => p.id === providerId) || PROVIDERS[0];
+}
+
+export function loadThinkingLevel() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.THINKING_LEVEL);
+    if (saved && THINKING_LEVELS.some((t) => t.id === saved)) return saved;
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_THINKING_LEVEL;
+}
+
+export function saveThinkingLevel(level) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.THINKING_LEVEL, level);
+  } catch {
+    // Ignore
+  }
 }
 
 export function loadProvider() {
